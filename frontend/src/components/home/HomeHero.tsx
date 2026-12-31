@@ -102,10 +102,10 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
   return (
     <MotionConfig reducedMotion="user">
       <section ref={section} onPointerMove={handlePointer} className="@container relative isolate">
-        {/* Same blue / indigo / emerald atmosphere as the rest of the page */}
+        {/* Same blue / indigo / emerald atmosphere as the rest of the page. It reaches up behind the floating top bar */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 [mask-image:linear-gradient(to_bottom,black_65%,transparent)]"
+          className="pointer-events-none absolute inset-x-0 -top-16 bottom-0 -z-10 [mask-image:linear-gradient(to_bottom,black_65%,transparent)]"
           style={{
             background:
               "radial-gradient(46% 56% at 71% 50%, rgba(0,113,227,0.13), transparent 72%), radial-gradient(34% 44% at 96% 12%, rgba(99,102,241,0.11), transparent 74%)",
@@ -119,7 +119,7 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
           className="absolute inset-0"
         />
 
-        <div className="home-grid pointer-events-none relative grid grid-cols-1 gap-y-6 pb-6 pt-10 @3xl:gap-y-12 @5xl:min-h-[clamp(600px,calc(100svh-48px),940px)] @5xl:grid-cols-2 @5xl:items-center @5xl:gap-x-10 @5xl:py-8 @7xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)]">
+        <div className="home-grid pointer-events-none relative grid grid-cols-1 gap-y-6 pb-6 pt-10 @3xl:gap-y-12 @5xl:min-h-[clamp(600px,calc(100svh-62px),940px)] @5xl:grid-cols-2 @5xl:items-center @5xl:gap-x-10 @5xl:py-8 @7xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)]">
           <motion.div style={{ y: textY }}>
             {/* Logo strip: name and fields on one line where there is room, stacked where there is not */}
             <div className="hero-rise relative grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[0.35em] rounded-[0.62em] border border-white bg-white/70 dark:border-white/80 dark:bg-zinc-50/80 py-[0.32em] pl-[0.4em] pr-[0.6em] text-[clamp(26px,1.9cqw,32px)] shadow-[inset_0_1px_0_#fff,0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-14px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_12px_32px_-14px_#000] @7xl:flex @7xl:p-[0.22em] @7xl:pr-[0.55em]">

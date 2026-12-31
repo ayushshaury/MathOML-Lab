@@ -123,7 +123,7 @@ const TOOL_COMPONENTS: Record<string, React.ComponentType> = {
   regression: dynamic(() => import("@/components/tools/stats-tools").then((m) => m.RegressionTool), { loading }),
   hypothesis: dynamic(() => import("@/components/tools/stats-tools").then((m) => m.HypothesisTool), { loading }),
   "graph-2d": dynamic(() => import("@/components/tools/graph-tools").then((m) => m.Graph2DTool), { loading }),
-  "graph-3d": dynamic(() => import("@/components/tools/graph-tools").then((m) => m.Graph3DTool), { loading }),
+  "graph-3d": dynamic(() => import("@/components/surface/SurfaceStudio").then((m) => m.SurfaceStudio), { loading }),
   "image-to-equation": dynamic(() => import("@/components/tools/image-tool").then((m) => m.ImageToEquationTool), { loading }),
   "ml-arena": dynamic(() => import("@/components/tools/ml-arena-tool").then((m) => m.MLArenaTool), { loading }),
   "eda-studio": dynamic(() => import("@/components/tools/eda-tool").then((m) => m.EDATool), { loading }),
@@ -485,8 +485,11 @@ function WorkspaceSidebar({
 }
 
 /* ------------------------------------------------------------------ */
-/* Sticky Top Breadcrumb Toolbar (Apple Finder / Notion Top Bar)      */
+/* Floating top bar: logo and place, search, actions                   */
 /* ------------------------------------------------------------------ */
+
+const barButton =
+  "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-zinc-600 transition-colors hover:bg-black/[0.05] hover:text-zinc-900 dark:hover:bg-white/10";
 
 function TopBar({
   sidebarOpen,
@@ -505,87 +508,103 @@ function TopBar({
   const scrollScaleX = useSpring(scrollYProgress, { stiffness: 160, damping: 28, restDelta: 0.001 });
 
   return (
-    <header className="sticky top-0 z-30 h-12 w-full border-b border-black/[0.06] bg-white/70 backdrop-blur-2xl flex items-center justify-between px-4 sm:px-6 shrink-0">
-      <div className="flex items-center gap-2 min-w-0">
-        {/* Desktop Collapse/Expand Toggle */}
-        {!sidebarOpen && (
-          <button
-            onClick={onToggleSidebar}
-            className="hidden lg:flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/90 border border-black/[0.06] bg-white/70 shadow-2xs transition-all text-xs font-medium"
-            title={`Open workspace sidebar (${mod}\\)`}
-          >
-            <PanelLeft className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline text-[11px] font-normal text-zinc-400">Sidebar</span>
-          </button>
+    <header className="pointer-events-none sticky top-0 z-30 shrink-0 pt-2 sm:pt-2.5">
+      {/* Shares its left and right edges with the page below it: the home sections, or a tool's cards */}
+      <div
+        className={cn(
+          "apple-glass-bar pointer-events-auto relative grid h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] px-2 md:grid-cols-[minmax(0,1fr)_minmax(200px,340px)_minmax(0,1fr)] md:gap-5",
+          view === "home" || view === "graph-3d" ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
         )}
-
-        {/* Mobile Drawer Trigger */}
-        <button
-          onClick={onOpenMobileSidebar}
-          className="lg:hidden flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100"
-          aria-label="Open menu"
-        >
-          <PanelLeft className="h-4 w-4" />
-        </button>
-
-        {/* Breadcrumb Path */}
-        <div className="flex items-center gap-1.5 text-xs text-zinc-500 truncate">
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          {!sidebarOpen && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className="apple-clay-surface hidden h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-700 hover:text-zinc-950 lg:flex"
+              aria-label="Open sidebar"
+              title={`All tools (${mod}\\)`}
+            >
+              <PanelLeft className="h-4 w-4" />
+            </button>
+          )}
           <button
+            type="button"
+            onClick={onOpenMobileSidebar}
+            className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-700 lg:hidden"
+            aria-label="Open menu"
+          >
+            <PanelLeft className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={goHome}
+            aria-label="MathOML home"
             className={cn(
-              "hover:bg-black/[0.05] dark:hover:bg-zinc-100 px-2 py-1 rounded-lg transition-colors inline-flex items-center",
+              "flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.06]",
               sidebarOpen && "lg:hidden"
             )}
           >
-            <MathOMLWordmark size="nav" />
+            <LogoMark className="text-[21px]" />
+            <span className={cn(activeTool && "hidden sm:inline-flex")}>
+              <MathOMLWordmark size="nav" />
+            </span>
           </button>
           {/* The open sidebar shows the logo already, so the bar names the page instead of repeating it */}
-          {sidebarOpen && !activeTool && <span className="hidden px-1 font-semibold text-zinc-900 lg:inline">Overview</span>}
-          {activeCategory && (
-            <>
-              <ChevronRight className={cn("hidden h-3.5 w-3.5 text-zinc-300 shrink-0 sm:block", sidebarOpen && "lg:hidden")} />
-              <span className="truncate hidden sm:inline text-zinc-500">{activeCategory.name}</span>
-            </>
-          )}
+          {sidebarOpen && !activeTool && <span className="hidden px-2 text-[13px] font-semibold text-zinc-900 lg:inline">Overview</span>}
           {activeTool && (
-            <>
-              <ChevronRight className="h-3.5 w-3.5 text-zinc-300 shrink-0" />
-              <span className="font-semibold text-zinc-900 truncate">{activeTool.name}</span>
-            </>
+            <div className={cn("flex min-w-0 items-center gap-2 text-[13px]", sidebarOpen && "lg:pl-1.5")}>
+              <span aria-hidden className={cn("h-4 w-px shrink-0 bg-black/10 dark:bg-white/15", sidebarOpen && "lg:hidden")} />
+              <CatIcon name={activeTool.icon} className="ml-1 h-4 w-4 shrink-0 text-brand" />
+              <span className="truncate font-semibold text-zinc-900" title={activeCategory?.name}>{activeTool.name}</span>
+            </div>
           )}
         </div>
-      </div>
 
-      {/* Right Actions */}
-      <div className="flex items-center gap-2 shrink-0">
         <button
+          type="button"
           onClick={() => setSearchOpen(true)}
-          className="glass-pill hidden sm:flex items-center gap-2 rounded-full px-3 py-1 text-xs text-zinc-500 hover:text-zinc-800"
+          className="hidden h-9 w-full cursor-pointer items-center gap-2.5 rounded-full border border-white/80 bg-zinc-200/50 pl-3.5 pr-1.5 text-[13px] text-zinc-600 shadow-inner transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 md:flex"
         >
-          <Search className="h-3 w-3" />
-          <span>Search</span>
-          <kbd className="font-sans text-[10.5px] text-zinc-400 dark:text-zinc-500">{mod}K</kbd>
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Search {TOOLS.length} tools</span>
+          <kbd className="apple-clay-surface ml-auto shrink-0 rounded-full px-2.5 py-1 font-sans text-[10.5px] font-medium leading-none text-zinc-600">{mod}K</kbd>
         </button>
 
-        <ThemeToggle />
+        <div className="glass-pill flex items-center justify-self-end rounded-full p-0.5">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search tools"
+            title="Search tools"
+            className={cn("md:hidden", barButton)}
+          >
+            <Search className="h-4 w-4" />
+          </button>
+          <ThemeToggle className={barButton} />
+          <a
+            href="https://github.com/ayushshaury/MathOML-Lab"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub repository"
+            title="GitHub repository"
+            className={barButton}
+          >
+            <Github className="h-4 w-4" />
+          </a>
+        </div>
 
-        <a
-          href="https://github.com/ayushshaury/MathOML-Lab"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
-          title="GitHub Repository"
-        >
-          <Github className="h-4 w-4" />
-        </a>
+        {/* How far down the home page you are */}
+        {view === "home" && (
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[17px]">
+            <motion.div
+              style={{ scaleX: scrollScaleX, transformOrigin: "0% 50%" }}
+              className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#0071e3] via-[#3b82f6] to-[#4f46e5]"
+            />
+          </div>
+        )}
       </div>
-
-      {view === "home" && (
-        <motion.div
-          style={{ scaleX: scrollScaleX, transformOrigin: "0% 50%" }}
-          className="pointer-events-none absolute bottom-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-[#0071e3] via-[#3b82f6] to-[#4f46e5]"
-        />
-      )}
     </header>
   );
 }
@@ -1470,6 +1489,11 @@ export default function Page() {
     };
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
+  }, []);
+
+  // A link shared from the 3D Surface Plotter opens it straight away
+  useEffect(() => {
+    if (window.location.hash.startsWith("#surface?")) useMathLab.getState().openTool("graph-3d");
   }, []);
 
   useEffect(() => {

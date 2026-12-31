@@ -85,7 +85,7 @@ export const TOOLS: Tool[] = [
     id: "graph-3d",
     name: "3D Surface Plotter",
     category: "graphing",
-    description: "Explore z = f(x, y) surfaces interactively with rotation and colormaps.",
+    description: "Turn, slice and measure any surface z = f(x, y), with its map, slopes and lowest points.",
     keywords: ["3d", "surface", "plot", "rotate", "xyz", "graph"],
     icon: "Mountain",
   },

@@ -15,7 +15,7 @@ type Node = MathNode & { name?: string; isSymbolNode?: boolean; isFunctionNode?:
 const library = math as unknown as Record<string, unknown>;
 
 /** The letters an expression depends on, and any longer names that maths does not know. */
-function namesIn(node: MathNode) {
+export function namesIn(node: MathNode) {
   const letters = new Set<string>();
   const unknown = new Set<string>();
   node.traverse((n: Node, path: string, parent: MathNode) => {

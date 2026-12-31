@@ -100,6 +100,26 @@ const PALETTE: { group: string; items: PaletteItem[] }[] = [
   },
 ];
 
+/** Reads the equation in a photo. Throws a message fit for the visitor when there is none. */
+export async function readEquationPhoto(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const res = await fetch(getApiEndpoint("/api/ocr"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image: dataUrl }),
+  });
+  const json = await res.json();
+  if (!res.ok || json.error) throw new Error(json.error ?? "Recognition failed");
+  const eq: string = json.equation ?? "";
+  if (!eq.trim()) throw new Error("No equation found in the image");
+  return eq;
+}
+
 /* ------------------------------------------------------------------ */
 /* Equation editor                                                     */
 /* ------------------------------------------------------------------ */
@@ -172,21 +192,7 @@ export function EquationEditor({
   const handleOcr = async (file: File) => {
     setOcrLoading(true);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const res = await fetch(getApiEndpoint("/api/ocr"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: dataUrl }),
-      });
-      const json = await res.json();
-      if (!res.ok || json.error) throw new Error(json.error ?? "Recognition failed");
-      const eq: string = json.equation ?? "";
-      if (!eq.trim()) throw new Error("No equation found in the image");
+      const eq = await readEquationPhoto(file);
       onChange(eq);
       toast.success("Equation recognised — review and edit it below", {
         description: eq.slice(0, 80),
