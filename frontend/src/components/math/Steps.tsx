@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
 /** Step-by-step solution renderer with collapsible steps in Apple/Notion style. */
-export function StepsView({ solution }: { solution: Solution }) {
+export function StepsView({ solution, hideResult = false }: { solution: Solution; hideResult?: boolean }) {
   const [collapsed, setCollapsed] = useState(false);
 
   if (solution.error && solution.steps.length === 0) {
@@ -27,7 +27,7 @@ export function StepsView({ solution }: { solution: Solution }) {
   return (
     <div className="space-y-4">
       {/* Final Result Card */}
-      {solution.resultTex && (
+      {solution.resultTex && !hideResult && (
         <div className="rounded-2xl border border-zinc-200 bg-zinc-50/80 p-5 shadow-2xs space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">

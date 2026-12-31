@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { useMathLab } from "@/lib/store";
 import {
   Plus, Trash2, Eye, EyeOff, Sparkles, Activity, Layers,
   Atom, Brain, Compass, Waves, Shapes, Copy, Check, Info, Flame
@@ -38,7 +39,10 @@ const PRESET_2D_CURVES = [
 ];
 
 export function Graph2DTool() {
-  const [fns, setFns] = useState<FnEntry[]>([
+  const { pendingInput } = useMathLab();
+  // A function sent from another page comes alone, without the sample curves
+  const sent = pendingInput?.replace(/^\s*(y|f\s*\(\s*x\s*\))\s*=(?!=)/i, "").trim();
+  const [fns, setFns] = useState<FnEntry[]>(sent ? [{ id: 1, expr: sent, visible: true }] : [
     { id: 1, expr: "sin(x)", visible: true },
     { id: 2, expr: "x^2/8 - 2", visible: true },
   ]);
@@ -46,7 +50,7 @@ export function Graph2DTool() {
   const [tangentAt, setTangentAt] = useState("");
   const [areaFrom, setAreaFrom] = useState("0");
   const [areaTo, setAreaTo] = useState("3.14159");
-  const [areaFn, setAreaFn] = useState("sin(x)");
+  const [areaFn, setAreaFn] = useState(sent ? "" : "sin(x)");
   const [analysis, setAnalysis] = useState<{ expr: string; data: ReturnType<typeof analyzeCurve> } | null>(null);
   const [areaValue, setAreaValue] = useState<number | null>(null);
 
@@ -493,7 +497,8 @@ export const ADVANCED_3D_SURFACES: Surface3DPreset[] = [
 ];
 
 export function Graph3DTool() {
-  const [expr, setExpr] = useState<string>("(1 - (x^2 + y^2)/4) * exp(-(x^2 + y^2)/4)");
+  const { pendingInput } = useMathLab();
+  const [expr, setExpr] = useState<string>(pendingInput || "(1 - (x^2 + y^2)/4) * exp(-(x^2 + y^2)/4)");
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [copied, setCopied] = useState<boolean>(false);
 

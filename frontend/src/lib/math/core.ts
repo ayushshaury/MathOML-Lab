@@ -116,6 +116,7 @@ export function fmt(x: number | undefined | null, digits = 6): string {
 
 /** Exact fraction when clean, otherwise decimal. */
 export function fmtExact(x: number, digits = 6): string {
+  if (Math.abs(x) < 1e-13) return "0"; // rounding left over from a numeric solver
   if (Number.isInteger(x)) return String(x);
   try {
     const f = math.fraction(x) as unknown as { s: number; n: bigint | number; d: bigint | number };
@@ -123,7 +124,7 @@ export function fmtExact(x: number, digits = 6): string {
     if (d !== 0 && d <= 10000 && Math.abs(n) <= 1e9) {
       const frac = s < 0 ? `-${Math.abs(n)}/${d}` : `${n}/${d}`;
       const val = (s * Math.abs(n)) / d;
-      if (Math.abs(val - x) < 1e-10) return frac;
+      if (Math.abs(val - x) < 1e-10) return d === 1 ? String(val || 0) : frac;
     }
   } catch {
     /* fall through */
@@ -136,7 +137,7 @@ export function texNum(x: number): string {
   const s = fmtExact(x);
   const m = s.match(/^(-?)(\d+)\/(\d+)$/);
   if (m) return `${m[1] === "-" ? "-" : ""}\\frac{${m[2]}}{${m[3]}}`;
-  return fmt(x);
+  return /^-?\d+$/.test(s) ? s : fmt(x);
 }
 
 /* ------------------------------------------------------------------ */

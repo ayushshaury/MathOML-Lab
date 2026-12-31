@@ -11,6 +11,7 @@ import { compileFn, findRoots, type PlotSpec } from "@/lib/math/core";
 import { tangentLine, signedArea } from "@/lib/math/integrals";
 import { cn } from "@/lib/utils";
 import { useInk } from "@/lib/theme";
+import { PlotMiniBar } from "./PlotMiniBar";
 import { toast } from "sonner";
 
 export const PLOT_COLORS = [
@@ -31,6 +32,8 @@ interface Plot2DProps {
   spec?: PlotSpec;
   className?: string;
   height?: number;
+  /** For use inside another page: fills its parent, fits the given ranges, keeps only a few controls and leaves scrolling to the page. */
+  quiet?: boolean;
 }
 
 interface View {
@@ -47,10 +50,11 @@ interface KeyPoint {
   label: string;
 }
 
-export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
+export function Plot2D({ spec, className, height = 400, quiet = false }: Plot2DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const compact = quiet && !isFullscreen;
   const [size, setSize] = useState({ w: 640, h: height });
 
   // View state (center and scale)
@@ -170,13 +174,32 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
       if (width > 0) {
         setSize({
           w: width,
-          h: isFullscreen ? Math.max(h, window.innerHeight - 80) : height,
+          h: isFullscreen ? Math.max(h, window.innerHeight - 80) : quiet ? h : height,
         });
       }
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [height, isFullscreen]);
+  }, [height, isFullscreen, quiet]);
+
+  function resetView() {
+    const xr = spec?.xRange ?? [-10, 10];
+    const yr = spec?.yRange ?? [-8, 8];
+    setView({
+      cx: (xr[0] + xr[1]) / 2,
+      cy: (yr[0] + yr[1]) / 2,
+      sx: size.w / (xr[1] - xr[0]),
+      sy: size.h / (yr[1] - yr[0]),
+    });
+  }
+
+  // Quiet mode shows exactly the ranges it was given, at any size
+  const fitKey = quiet ? [size.w, size.h, ...(spec?.xRange ?? []), ...(spec?.yRange ?? [])].join() : "";
+  const [fitted, setFitted] = useState("");
+  if (fitKey !== fitted) {
+    setFitted(fitKey);
+    resetView();
+  }
 
   // Coordinate transformations
   const xToPx = useCallback((x: number) => (x - view.cx) * view.sx + size.w / 2, [view, size]);
@@ -205,7 +228,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
 
       // 2. Roots (f(x) = 0)
       const roots = findRoots(first, Math.max(xMin, -150), Math.min(xMax, 150), 3000);
-      roots.slice(0, 6).forEach((r) => {
+      roots.slice(0, quiet ? 40 : 6).forEach((r) => {
         pts.push({ x: r, y: 0, kind: "root", label: `Root: ${r.toFixed(3)}` });
       });
 
@@ -213,7 +236,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
       const df = (x: number) => (first(x + 1e-4) - first(x - 1e-4)) / 2e-4;
       const d2f = (x: number) => (first(x + 1e-3) - 2 * first(x) + first(x - 1e-3)) / 1e-6;
       const crit = findRoots(df, Math.max(xMin, -150), Math.min(xMax, 150), 3000);
-      crit.slice(0, 5).forEach((c) => {
+      crit.slice(0, quiet ? 40 : 5).forEach((c) => {
         const yc = first(c);
         if (Number.isFinite(yc) && Math.abs(yc) < 1e5) {
           const isMin = d2f(c) > 0;
@@ -229,7 +252,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
       // Numerical edge cases gracefully handled
     }
     return pts;
-  }, [fns, hiddenCurves, showKeyPoints, size.w, pxToX]);
+  }, [fns, hiddenCurves, showKeyPoints, size.w, pxToX, quiet]);
 
   // Main Canvas Render
   useEffect(() => {
@@ -254,7 +277,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
     bgGrad.addColorStop(0, paper);
     bgGrad.addColorStop(1, bg);
     ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, size.w, size.h);
+    if (!compact) ctx.fillRect(0, 0, size.w, size.h);
 
     const xMin = pxToX(0), xMax = pxToX(size.w);
     const yMin = pxToY(size.h), yMax = pxToY(0);
@@ -503,7 +526,36 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
     }
 
     /* Key Points Markers (Roots, Extrema, Intercept) */
-    if (showKeyPoints && keyPoints.length > 0) {
+    if (compact) {
+      // Plain dots where the curve turns or crosses zero, and a name only on the given points
+      const color = fns[0]?.color ?? PLOT_COLORS[0];
+      const dot = (x: number, y: number, r: number) => {
+        ctx.beginPath();
+        ctx.arc(xToPx(x), yToPx(y), r, 0, Math.PI * 2);
+        ctx.fillStyle = paper;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      };
+      if (spec?.points) {
+        ctx.font = '600 13px "Plus Jakarta Sans", ui-sans-serif, system-ui';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        ctx.lineJoin = "round";
+        spec.points.forEach((p) => {
+          dot(p.x, p.y, 5.5);
+          if (!p.label) return;
+          ctx.strokeStyle = paper;
+          ctx.lineWidth = 5;
+          ctx.strokeText(p.label, xToPx(p.x), yToPx(p.y) - 15);
+          ctx.fillStyle = dark ? "#f5f5f7" : "#18181b";
+          ctx.fillText(p.label, xToPx(p.x), yToPx(p.y) - 15);
+        });
+      } else if (keyPoints.length <= 32) {
+        keyPoints.forEach((p) => p.kind !== "intercept" && dot(p.x, p.y, 4));
+      }
+    } else if (showKeyPoints && keyPoints.length > 0) {
       keyPoints.forEach((kp) => {
         const px = xToPx(kp.x);
         const py = yToPx(kp.y);
@@ -558,7 +610,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
         const { x, y, curveIdx, slope } = cursor.snapped;
         const spx = xToPx(x);
         const spy = yToPx(y);
-        const snapColor = PLOT_COLORS[curveIdx % PLOT_COLORS.length];
+        const snapColor = fns[curveIdx]?.color ?? PLOT_COLORS[curveIdx % PLOT_COLORS.length];
 
         // Animated glowing tracer bead
         ctx.save();
@@ -597,7 +649,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
   }, [
     size, view, fns, fieldFn, spec, cursor, keyPoints,
     showKeyPoints, gridMode, curveGlow, hiddenCurves,
-    xToPx, yToPx, pxToX, pxToY, dark, paper,
+    xToPx, yToPx, pxToX, pxToY, dark, paper, compact,
   ]);
 
   /* Pointer interactions */
@@ -657,6 +709,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
   };
 
   const onWheel = (e: React.WheelEvent) => {
+    if (compact) return;
     e.preventDefault();
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -672,17 +725,6 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
         cx: mx - (px - size.w / 2) / sx,
         cy: my + (py - size.h / 2) / sy,
       };
-    });
-  };
-
-  const resetView = () => {
-    const xr = spec?.xRange ?? [-10, 10];
-    const yr = spec?.yRange ?? [-8, 8];
-    setView({
-      cx: (xr[0] + xr[1]) / 2,
-      cy: (yr[0] + yr[1]) / 2,
-      sx: size.w / (xr[1] - xr[0]),
-      sy: size.h / (yr[1] - yr[0]),
     });
   };
 
@@ -706,13 +748,14 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
       ref={wrapRef}
       className={cn(
         "@container relative w-full rounded-2xl overflow-hidden border bg-card/60 backdrop-blur select-none transition-all shadow-md",
+        compact && "h-full rounded-none border-0 bg-transparent shadow-none backdrop-blur-none",
         isFullscreen && "fixed inset-0 z-50 rounded-none bg-background",
         className
       )}
     >
       <canvas
         ref={canvasRef}
-        style={{ width: "100%", height: size.h, display: "block", cursor: "crosshair" }}
+        style={{ width: "100%", height: size.h, display: "block", cursor: "crosshair", ...(compact && { position: "absolute", inset: 0, touchAction: "pan-y" }) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -722,6 +765,15 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
         aria-label="Interactive 2D graph"
       />
 
+      {compact ? (
+        <PlotMiniBar
+          onZoomIn={() => setView((v) => ({ ...v, sx: v.sx * 1.3, sy: v.sy * 1.3 }))}
+          onZoomOut={() => setView((v) => ({ ...v, sx: v.sx / 1.3, sy: v.sy / 1.3 }))}
+          onReset={resetView}
+          onFullscreen={() => setIsFullscreen(true)}
+        />
+      ) : (
+      <>
       {/* Floating Modern Toolbar (Top Right) */}
       <div className="absolute top-3 right-3 flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white/90 backdrop-blur-md p-1 shadow-xs">
         <Button
@@ -789,6 +841,8 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
           {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </Button>
       </div>
+      </>
+      )}
 
       {/* Dynamic Parameter `a` Slider Bar */}
       {showParamSlider && (
@@ -817,7 +871,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
       )}
 
       {/* Interactive Legend with toggleable visibility */}
-      {rawCurves.length > 0 && (
+      {!compact && rawCurves.length > 0 && (
         <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5 rounded-xl border border-zinc-200/80 bg-white/90 backdrop-blur-md p-1.5 shadow-xs max-w-[80%]">
           {rawCurves.map((c, i) => {
             const isHidden = hiddenCurves[i];
@@ -847,8 +901,9 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
       {/* Coordinate & Hint Readout. The hint gives way to the legend when the plot is narrow */}
       <div
         className={cn(
+          compact && "hidden",
           "absolute bottom-3 right-3 text-[11px] text-zinc-500 bg-white/85 backdrop-blur rounded-lg px-2.5 py-1 border border-zinc-200/80 shadow-2xs pointer-events-none",
-          !cursor && "hidden @xl:block"
+          !compact && !cursor && "hidden @xl:block"
         )}
       >
         {cursor ? (
