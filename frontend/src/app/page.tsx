@@ -17,6 +17,7 @@ import { CATEGORIES, EXAMPLES, TOOLS, searchTools, toolsByCategory, getTool, typ
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
+import { HomeHero } from "@/components/home/HomeHero";
 import { Plot2D } from "@/components/math/Plot2D";
 import { Plot3D } from "@/components/math/Plot3D";
 import { differentiateSteps } from "@/lib/math/differentiate";
@@ -31,7 +32,7 @@ const APPLE_EASE = [0.22, 1, 0.36, 1] as const;
 function MathOMLWordmark({ size = "nav" }: { size?: "hero" | "nav" }) {
   if (size === "hero") {
     return (
-      <span className="brand-wordmark inline-flex items-baseline text-3xl sm:text-[40px] leading-none tracking-[-0.045em] select-none">
+      <span className="brand-wordmark inline-flex items-baseline text-2xl sm:text-[28px] leading-none tracking-[-0.04em] select-none">
         <span className="font-extrabold text-[#1d1d1f]">Math</span>
         <span className="font-editorial italic font-normal text-[1.1em] bg-gradient-to-br from-[#0071e3] via-[#2563eb] to-[#4f46e5] bg-clip-text text-transparent pl-0.5 pr-1">
           OML
@@ -525,7 +526,7 @@ function HeroPlayground({ onOpenTool }: { onOpenTool: (id: string) => void }) {
                 type="button"
                 onClick={() => setTab(t.id as "3d" | "2d" | "solver" | "calc")}
                 className={cn(
-                  "relative flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer",
+                  "relative flex items-center gap-1 whitespace-nowrap px-1.5 sm:px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer",
                   active ? "text-zinc-900 font-semibold" : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
@@ -728,7 +729,7 @@ function HeroSearch({ onSearch }: { onSearch: (q: string) => void }) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="Search EDA, machine learning, calculus, matrices, or OCR..."
-          className="border-0 shadow-none focus-visible:ring-0 h-8 text-xs sm:text-sm bg-transparent placeholder:text-zinc-400 text-zinc-900 px-1"
+          className="border-0 shadow-none focus-visible:ring-0 h-8 text-xs sm:text-sm bg-transparent placeholder:text-zinc-400 text-zinc-900 px-1 text-ellipsis"
           aria-label="Search workspace"
         />
         <Button
@@ -741,7 +742,7 @@ function HeroSearch({ onSearch }: { onSearch: (q: string) => void }) {
       </form>
 
       {value && (
-        <div className="apple-glass-card absolute z-30 mt-2 w-full rounded-2xl overflow-hidden text-left shadow-xl">
+        <div style={{ background: "#ffffff" }} className="apple-glass-card absolute z-30 mt-2 w-full rounded-2xl overflow-hidden text-left shadow-xl">
           {results.length === 0 ? (
             <p className="p-3.5 text-xs text-zinc-500">
               Press Enter to evaluate in Equation Solver.
@@ -986,7 +987,7 @@ function SpatialLogoShowcase({ onOpenTool }: { onOpenTool: (id: string) => void 
           style={{ background: "radial-gradient(circle, rgba(0, 113, 227, 0.24) 0%, transparent 70%)" }}
         />
         <div
-          className="pointer-events-none -bottom-20 right-1/4 h-64 w-64 rounded-full opacity-40 blur-3xl"
+          className="pointer-events-none absolute -bottom-20 right-1/4 h-64 w-64 rounded-full opacity-40 blur-3xl"
           style={{ background: "radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, transparent 70%)" }}
         />
 
@@ -1061,7 +1062,7 @@ function SpatialLogoShowcase({ onOpenTool }: { onOpenTool: (id: string) => void 
 
           {/* 3D Floating Tactile Logo Dock */}
           <div
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-5 w-full max-w-4xl"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-5 w-full max-w-6xl"
             style={{ transformStyle: "preserve-3d" }}
           >
             {SPATIAL_LOGOS.map((item) => (
@@ -1136,11 +1137,6 @@ function HomeView() {
     offset: ["start start", "end start"],
   });
   const smoothHero = useSpring(heroScroll, { stiffness: 120, damping: 24, restDelta: 0.001 });
-  const heroScale = useTransform(smoothHero, [0, 1], [1, 0.945]);
-  const heroOpacity = useTransform(smoothHero, [0, 0.85, 1], [1, 0.72, 0.4]);
-  const heroY = useTransform(smoothHero, [0, 1], [0, -24]);
-  const heroLeftY = useTransform(smoothHero, [0, 1], [0, -28]);
-  const heroRightY = useTransform(smoothHero, [0, 1], [0, 26]);
   const bentoRevealY = useTransform(smoothHero, [0, 0.85], [24, 0]);
 
   const filteredCategories = useMemo(() => {
@@ -1151,164 +1147,86 @@ function HomeView() {
   const filterNormalized = directoryFilter.trim().toLowerCase();
 
   return (
-    <div className="space-y-14 pb-16 max-w-6xl mx-auto">
-      {/* ============================================================ */}
-      {/* ARCHITECTURAL GLASS HERO WITH APPLE SCROLL CHOREOGRAPHY      */}
-      {/* ============================================================ */}
-      <div ref={heroRef} className="relative">
-        {/* Soft Diffused Atmospheric Shapes Behind Frosted Glass Shell */}
-        <div
-          className="pointer-events-none -top-10 -left-10 absolute h-72 w-72 rounded-full opacity-75 blur-3xl"
-          style={{ background: "radial-gradient(circle, rgba(0, 113, 227, 0.22) 0%, transparent 70%)" }}
-        />
-        <div
-          className="pointer-events-none top-1/3 right-12 absolute h-80 w-80 rounded-full opacity-65 blur-3xl"
-          style={{ background: "radial-gradient(circle, rgba(99, 102, 241, 0.18) 0%, transparent 70%)" }}
-        />
-        <div
-          className="pointer-events-none -bottom-10 left-1/3 absolute h-64 w-64 rounded-full opacity-55 blur-3xl"
-          style={{ background: "radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, transparent 70%)" }}
-        />
-
-        <motion.section
-          style={{ scale: heroScale, opacity: heroOpacity, y: heroY, willChange: "transform, opacity" }}
-          className="apple-glass-shell relative overflow-hidden rounded-[32px] p-6 sm:p-8 lg:p-11 origin-top"
-        >
-          {/* Subtle Precision Dot Matrix */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-50"
-            style={{
-              backgroundImage: "radial-gradient(rgba(24, 24, 27, 0.09) 1px, transparent 1px)",
-              backgroundSize: "20px 20px",
-              maskImage: "radial-gradient(ellipse at 65% 35%, black 35%, transparent 82%)",
-              WebkitMaskImage: "radial-gradient(ellipse at 65% 35%, black 35%, transparent 82%)",
-            }}
-          />
-
-          <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-8 lg:gap-10 items-center">
-            {/* Left Hero Column: MathOML Brand, Luxury Headline & Actions */}
-            <motion.div style={{ y: heroLeftY }} className="xl:col-span-5 space-y-6">
-              {/* MathOML Display Brand Lockup */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, ease: APPLE_EASE }}
-                className="flex items-center gap-3.5"
-              >
-                <div className="apple-clay-dark flex h-12 w-12 items-center justify-center rounded-2xl text-white shrink-0">
-                  <svg viewBox="0 0 64 64" className="h-7 w-7" fill="none">
-                    <path
-                      d="M45 16H19C18 16 17.5 17.1 18.2 17.9L32 32L18.2 46.1C17.5 46.9 18 48 19 48H45V41.5H29L38.8 32L29 22.5H45V16Z"
-                      fill="white"
-                    />
-                    <path
-                      d="M29 41.5H45V48H19C18 48 17.5 46.9 18.2 46.1L29 35.2V41.5Z"
-                      fill="#38bdf8"
-                    />
-                    <circle cx="43.5" cy="32" r="3.2" fill="#0071e3" />
-                  </svg>
-                </div>
-                <div>
-                  <MathOMLWordmark size="hero" />
-                  <p className="text-xs font-medium text-zinc-500 mt-1 tracking-tight">
-                    Mathematics · Data Analysis · Machine Learning
-                  </p>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.68, delay: 0.08, ease: APPLE_EASE }}
-                className="space-y-3"
-              >
-                <h1 className="brand-wordmark text-3xl sm:text-[34px] lg:text-[38px] font-bold tracking-[-0.035em] leading-[1.12] text-[#1d1d1f]">
-                  Explore data,{" "}
-                  <span className="font-editorial italic font-normal text-[1.14em] text-[#0071e3] pr-0.5">
-                    visualize surfaces,
-                  </span>{" "}
-                  and solve math.
-                </h1>
-                <p className="text-sm text-zinc-600 leading-relaxed">
-                  Inspect CSV files with 2D and 3D Plotly charts, run machine learning algorithms, plot functions, and compute calculus step by step.
+    <div className="-mx-4 -mt-6 pb-16 sm:-mx-8 sm:-mt-8">
+      <div ref={heroRef}>
+        <HomeHero
+          onOpenTool={(id) => openTool(id)}
+          brand={
+            <div className="flex items-center gap-3">
+              <div className="apple-clay-dark flex h-11 w-11 items-center justify-center rounded-[14px] text-white shrink-0">
+                <svg viewBox="0 0 64 64" className="h-6 w-6" fill="none">
+                  <path
+                    d="M45 16H19C18 16 17.5 17.1 18.2 17.9L32 32L18.2 46.1C17.5 46.9 18 48 19 48H45V41.5H29L38.8 32L29 22.5H45V16Z"
+                    fill="white"
+                  />
+                  <path
+                    d="M29 41.5H45V48H19C18 48 17.5 46.9 18.2 46.1L29 35.2V41.5Z"
+                    fill="#38bdf8"
+                  />
+                  <circle cx="43.5" cy="32" r="3.2" fill="#0071e3" />
+                </svg>
+              </div>
+              <div>
+                <MathOMLWordmark size="hero" />
+                <p className="text-xs font-medium text-zinc-500 mt-1 tracking-tight">
+                  Mathematics · Data Analysis · Machine Learning
                 </p>
-              </motion.div>
-
-              {/* Claymorphic Action Buttons */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.68, delay: 0.16, ease: APPLE_EASE }}
-                className="flex flex-wrap items-center gap-2.5"
-              >
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  onClick={() => openTool("eda-studio")}
-                  className="apple-clay-dark inline-flex items-center gap-1.5 rounded-xl px-4.5 h-10 text-xs font-semibold text-white cursor-pointer"
-                >
-                  Open EDA Studio <ArrowRight className="h-3.5 w-3.5" />
-                </motion.button>
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  onClick={() => openTool("ml-arena")}
-                  className="apple-clay-surface inline-flex items-center rounded-xl px-4 h-10 text-xs font-semibold text-zinc-900 cursor-pointer"
-                >
-                  Machine Learning
-                </motion.button>
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  onClick={() => openTool("graph-3d")}
-                  className="glass-pill inline-flex items-center rounded-xl px-3.5 h-10 text-xs font-medium text-[#0071e3] cursor-pointer"
-                >
-                  3D Surfaces →
-                </motion.button>
-              </motion.div>
-
-              {/* Frosted Search + Quick Links */}
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.68, delay: 0.24, ease: APPLE_EASE }}
-                className="space-y-2.5 pt-1"
-              >
-                <HeroSearch onSearch={(id) => openTool(id)} />
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-zinc-400 font-medium mr-0.5">Popular:</span>
-                  {[
-                    { id: "derivative", label: "Derivatives" },
-                    { id: "eigen", label: "Eigenvalues" },
-                    { id: "image-to-equation", label: "Photo OCR" },
-                    { id: "ode-solver", label: "ODE Solver" },
-                  ].map((q) => (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => openTool(q.id)}
-                      className="glass-pill rounded-full px-2.5 py-0.5 text-zinc-600 hover:text-zinc-900 font-medium cursor-pointer"
-                    >
-                      {q.label}
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            </motion.div>
-
-            {/* Right Hero Column: Interactive Frosted Window with Keynote Glide */}
-            <motion.div
-              style={{ y: heroRightY }}
-              initial={{ opacity: 0, y: 24, scale: 0.975 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.78, delay: 0.12, ease: APPLE_EASE }}
-              className="xl:col-span-7"
-            >
-              <HeroPlayground onOpenTool={(id) => openTool(id)} />
-            </motion.div>
-          </div>
-        </motion.section>
+              </div>
+            </div>
+          }
+        />
       </div>
+
+      <div className="home-grid mt-10 space-y-16 lg:mt-14 lg:space-y-24">
+      {/* ============================================================ */}
+      {/* LIVE PLAYGROUND WITH TOOL SEARCH                             */}
+      {/* ============================================================ */}
+      {/* z-index stays on the text column only: on a wrapper of the plot it would trap its fullscreen view */}
+      <motion.section
+        initial={{ opacity: 0, y: 28 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.7, ease: APPLE_EASE }}
+        className="flex flex-wrap items-center gap-x-14 gap-y-8"
+      >
+        <div className="relative z-20 min-w-0 max-w-[560px] grow-5 basis-[360px] space-y-7">
+          <div className="space-y-3">
+            <h2 className="brand-wordmark text-[28px] sm:text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-zinc-900">
+              Try it{" "}
+              <span className="font-editorial italic font-normal text-[1.14em] text-[#0071e3]">
+                right here
+              </span>
+            </h2>
+            <p className="text-[15px] leading-relaxed text-zinc-600">
+              Plot a surface or a curve, read a solution step by step, or run a quick calculation. For everything else, search for a tool.
+            </p>
+          </div>
+          <div className="space-y-3">
+            <HeroSearch onSearch={(id) => openTool(id)} />
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="mr-0.5 font-medium text-zinc-500">Popular:</span>
+              {[
+                { id: "derivative", label: "Derivatives" },
+                { id: "eigen", label: "Eigenvalues" },
+                { id: "image-to-equation", label: "Photo OCR" },
+                { id: "ode-solver", label: "ODE Solver" },
+              ].map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => openTool(q.id)}
+                  className="glass-pill rounded-full px-2.5 py-0.5 text-zinc-600 hover:text-zinc-900 font-medium cursor-pointer"
+                >
+                  {q.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="min-w-0 grow-8 basis-[min(100%,720px)]">
+          <HeroPlayground onOpenTool={(id) => openTool(id)} />
+        </div>
+      </motion.section>
 
       {/* ============================================================ */}
       {/* 3D SPATIAL LOGO & INTERACTIVE ANIMATION SHOWCASE             */}
@@ -1320,11 +1238,11 @@ function HomeView() {
       {/* ============================================================ */}
       <motion.section style={{ y: bentoRevealY }} className="relative space-y-5">
         <div
-          className="pointer-events-none absolute top-12 left-1/4 h-72 w-72 rounded-full opacity-45 blur-3xl"
+          className="pointer-events-none absolute top-12 left-1/4 h-72 w-72 max-w-[70%] rounded-full opacity-45 blur-3xl"
           style={{ background: "radial-gradient(circle, rgba(0, 113, 227, 0.14) 0%, transparent 72%)" }}
         />
         <div
-          className="pointer-events-none bottom-4 right-1/4 h-72 w-72 rounded-full opacity-40 blur-3xl"
+          className="pointer-events-none absolute bottom-4 right-1/4 h-72 w-72 max-w-[70%] rounded-full opacity-40 blur-3xl"
           style={{ background: "radial-gradient(circle, rgba(99, 102, 241, 0.12) 0%, transparent 72%)" }}
         />
 
@@ -1771,6 +1689,7 @@ function HomeView() {
           })}
         </div>
       </section>
+      </div>
     </div>
   );
 }

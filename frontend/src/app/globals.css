@@ -260,6 +260,12 @@
   transform: translateY(-1.5px);
 }
 
+/* The home page's one grid: every section, hero included, shares these left and right edges */
+@utility home-grid {
+  width: min(100% - 2 * clamp(16px, 6% - 8px, 120px), 1680px);
+  margin-inline: auto;
+}
+
 .brand-wordmark {
   font-family: var(--font-geist-display), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   letter-spacing: -0.04em;
