@@ -266,6 +266,24 @@
   margin-inline: auto;
 }
 
+/* Hero entrance. In CSS rather than JS, so the text shows before the scripts have loaded */
+@keyframes hero-rise {
+  from { opacity: 0; translate: 0 18px; }
+}
+@keyframes hero-line {
+  from { translate: 0 105%; }
+}
+@utility hero-rise {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+@utility hero-line {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-line 0.95s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+
 .brand-wordmark {
   font-family: var(--font-geist-display), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   letter-spacing: -0.04em;

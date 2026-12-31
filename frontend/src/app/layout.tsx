@@ -3,6 +3,7 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { InteractiveBackground } from "@/components/ui/InteractiveBackground";
+import { Analytics } from "@vercel/analytics/next";
 
 const geistSans = { variable: "--font-geist-sans" };
 const geistMono = { variable: "--font-geist-mono" };
@@ -52,6 +53,7 @@ export default function RootLayout({
           {children}
         </div>
         <Toaster />
+        <Analytics />
       </body>
     </html>
   );

@@ -32,7 +32,7 @@ const APPLE_EASE = [0.22, 1, 0.36, 1] as const;
 function MathOMLWordmark({ size = "nav" }: { size?: "hero" | "nav" }) {
   if (size === "hero") {
     return (
-      <span className="brand-wordmark inline-flex items-baseline text-2xl sm:text-[28px] leading-none tracking-[-0.04em] select-none">
+      <span className="brand-wordmark inline-flex items-baseline leading-none tracking-[-0.045em] select-none">
         <span className="font-extrabold text-[#1d1d1f]">Math</span>
         <span className="font-editorial italic font-normal text-[1.1em] bg-gradient-to-br from-[#0071e3] via-[#2563eb] to-[#4f46e5] bg-clip-text text-transparent pl-0.5 pr-1">
           OML
@@ -1151,10 +1151,11 @@ function HomeView() {
       <div ref={heroRef}>
         <HomeHero
           onOpenTool={(id) => openTool(id)}
-          brand={
-            <div className="flex items-center gap-3">
-              <div className="apple-clay-dark flex h-11 w-11 items-center justify-center rounded-[14px] text-white shrink-0">
-                <svg viewBox="0 0 64 64" className="h-6 w-6" fill="none">
+          wordmark={<MathOMLWordmark size="hero" />}
+          mark={
+            /* Sized in em from the wordmark, so the logo keeps its proportions at every size */
+            <div className="apple-clay-dark flex h-[1.2em] w-[1.2em] items-center justify-center rounded-[0.4em] text-white shrink-0">
+                <svg viewBox="0 0 64 64" className="h-[0.7em] w-[0.7em]" fill="none">
                   <path
                     d="M45 16H19C18 16 17.5 17.1 18.2 17.9L32 32L18.2 46.1C17.5 46.9 18 48 19 48H45V41.5H29L38.8 32L29 22.5H45V16Z"
                     fill="white"
@@ -1165,13 +1166,6 @@ function HomeView() {
                   />
                   <circle cx="43.5" cy="32" r="3.2" fill="#0071e3" />
                 </svg>
-              </div>
-              <div>
-                <MathOMLWordmark size="hero" />
-                <p className="text-xs font-medium text-zinc-500 mt-1 tracking-tight">
-                  Mathematics · Data Analysis · Machine Learning
-                </p>
-              </div>
             </div>
           }
         />
