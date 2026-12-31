@@ -53,15 +53,32 @@ function HistogramChart({ result }: { result: StatsResult }) {
   );
 }
 
+/** The fitted polynomial across the range of the data: two points for a straight line, enough to look smooth for a curve. */
+function fitPoints(pts: { x: number }[], coeffs: number[]) {
+  const from = Math.min(...pts.map((p) => p.x));
+  const to = Math.max(...pts.map((p) => p.x));
+  const steps = coeffs.length > 2 ? 80 : 1;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const x = from + ((to - from) * i) / steps;
+    return { x, y: coeffs.reduceRight((y, c) => y * x + c, 0) };
+  });
+}
+
 function ScatterChartBlock({ result }: { result: StatsResult }) {
   if (!result.scatter) return null;
-  const pts = result.scatter.points;
-  const isCurve = pts.length > 12 && Math.abs(pts[1].x - pts[0].x) < 0.5; // pmf/pdf curves
-  const lineFit = result.scatter.fit?.[0];
-  const fitLine = lineFit && lineFit.m !== 0 ? [{ x: Math.min(...pts.map((p) => p.x)), y: lineFit.m * Math.min(...pts.map((p) => p.x)) + lineFit.b }, { x: Math.max(...pts.map((p) => p.x)), y: lineFit.m * Math.max(...pts.map((p) => p.x)) + lineFit.b }] : null;
+  const { points: pts, coeffs } = result.scatter;
+  const isCurve = !coeffs && pts.length > 12 && Math.abs(pts[1].x - pts[0].x) < 0.5; // pmf/pdf curves
   return (
     <div className="h-64 w-full">
-      <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">{isCurve ? "Distribution" : "Scatter & fit"}</p>
+      <div className="mb-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <p className="uppercase tracking-wider">{coeffs ? "Scatter & fit" : "Distribution"}</p>
+        {coeffs && (
+          <p className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#059669]" /> Data</span>
+            <span className="flex items-center gap-1.5"><span className="w-4 border-t-2 border-dashed border-[#dc2626]" /> Fit</span>
+          </p>
+        )}
+      </div>
       <ResponsiveContainer width="100%" height="90%">
         {isCurve ? (
           <LineChart data={pts} margin={{ top: 5, right: 5, bottom: 5, left: -18 }}>
@@ -77,11 +94,12 @@ function ScatterChartBlock({ result }: { result: StatsResult }) {
             <XAxis dataKey="x" tick={{ fontSize: 11 }} type="number" domain={["dataMin", "dataMax"]} />
             <YAxis dataKey="y" tick={{ fontSize: 11 }} domain={["auto", "auto"]} />
             <Tooltip formatter={(v) => Number(v).toFixed(3)} {...TOOLTIP} />
-            <ZAxis range={[36, 36]} />
-            <Scatter data={pts} fill="#059669" />
-            {fitLine && (
-              <Line data={fitLine} dataKey="y" stroke="#dc2626" strokeWidth={2} dot={false} strokeDasharray="6 3" isAnimationActive={false} />
+            <ZAxis range={coeffs ? [64, 64] : [36, 36]} />
+            {/* A scatter chart ignores <Line>, so the fit is a second scatter with its points joined and its dots left out */}
+            {coeffs?.every(Number.isFinite) && (
+              <Scatter data={fitPoints(pts, coeffs)} line={{ stroke: "#dc2626", strokeWidth: 2, strokeDasharray: "6 3" }} shape={() => <g />} isAnimationActive={false} />
             )}
+            <Scatter data={pts} fill="#059669" />
           </ScatterChart>
         )}
       </ResponsiveContainer>

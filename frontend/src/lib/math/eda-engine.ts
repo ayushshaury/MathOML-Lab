@@ -1162,14 +1162,15 @@ export function computeGroupedStats(
   return { groups: topGroups, aggregatedValues, labels };
 }
 
-/** Aggregate genuine observed (X, Y, Z) points into a 2D surface grid without inventing nonexistent data */
-export function buildObservedSurfaceGrid(
-  rows: DataRow[],
-  xCol: string,
-  yCol: string,
-  zCol: string,
-  maxBins = 14
-): { xCenters: number[]; yCenters: number[]; zMatrix: (number | null)[][]; coveragePct: number } {
+export interface SurfaceGrid {
+  xCenters: number[];
+  yCenters: number[];
+  zMatrix: (number | null)[][];
+  coveragePct: number;
+}
+
+/** The rows that have a number in all three columns */
+function numericTriples(rows: DataRow[], xCol: string, yCol: string, zCol: string): [number, number, number][] {
   const triples: [number, number, number][] = [];
   for (const r of rows) {
     const x = typeof r[xCol] === "number" ? (r[xCol] as number) : parseNumericToken(r[xCol]);
@@ -1177,6 +1178,18 @@ export function buildObservedSurfaceGrid(
     const z = typeof r[zCol] === "number" ? (r[zCol] as number) : parseNumericToken(r[zCol]);
     if (x !== null && y !== null && z !== null) triples.push([x, y, z]);
   }
+  return triples;
+}
+
+/** Aggregate genuine observed (X, Y, Z) points into a 2D surface grid without inventing nonexistent data */
+export function buildObservedSurfaceGrid(
+  rows: DataRow[],
+  xCol: string,
+  yCol: string,
+  zCol: string,
+  maxBins = 14
+): SurfaceGrid {
+  const triples = numericTriples(rows, xCol, yCol, zCol);
   if (triples.length === 0) return { xCenters: [], yCenters: [], zMatrix: [], coveragePct: 0 };
 
   const uniqueX = [...new Set(triples.map((t) => t[0]))].sort((a, b) => a - b);
@@ -1249,6 +1262,80 @@ export function buildObservedSurfaceGrid(
     zMatrix,
     coveragePct: roundNum((populated / (bins * bins)) * 100, 1),
   };
+}
+
+/** Share of the filled cells that a 3D surface can show: it only draws a patch where all four corners are filled */
+function shownCellShare(z: (number | null)[][]): number {
+  const shown = z.map((row) => row.map(() => false));
+  for (let r = 1; r < z.length; r++) {
+    for (let c = 1; c < z[r].length; c++) {
+      if (z[r][c] === null || z[r - 1][c] === null || z[r][c - 1] === null || z[r - 1][c - 1] === null) continue;
+      shown[r][c] = shown[r - 1][c] = shown[r][c - 1] = shown[r - 1][c - 1] = true;
+    }
+  }
+  const filled = z.flat().filter((v) => v !== null).length;
+  return filled ? shown.flat().filter(Boolean).length / filled : 0;
+}
+
+/** Split values into at most `count` groups of about the same number of rows. Equal values stay together. */
+function equalCountGroups(values: number[], count: number): { groupOf: Map<number, number>; means: number[] } {
+  const sorted = [...values].sort((a, b) => a - b);
+  const groupOf = new Map<number, number>();
+  const groups: { sum: number; size: number }[] = [];
+  let current = -1;
+  for (let start = 0, end = 0; start < sorted.length; start = end) {
+    while (end < sorted.length && sorted[end] === sorted[start]) end++;
+    // The middle of a run of equal values decides the group for the whole run
+    const group = Math.floor((count * (start + end)) / (2 * sorted.length));
+    if (group !== current) groups.push({ sum: 0, size: 0 });
+    current = group;
+    const last = groups[groups.length - 1];
+    last.sum += sorted[start] * (end - start);
+    last.size += end - start;
+    groupOf.set(sorted[start], groups.length - 1);
+  }
+  return { groupOf, means: groups.map((g) => g.sum / g.size) };
+}
+
+/**
+ * The observed grid, made coarse enough for a 3D surface. In an ordinary table most rows sit alone in their cell with no
+ * filled neighbours, so the plain grid draws little or nothing. Rows are then put in fewer groups along each axis until
+ * 90% of the filled cells are part of the surface. Every height is still the mean of real rows.
+ */
+export function buildDrawableSurfaceGrid(
+  rows: DataRow[],
+  xCol: string,
+  yCol: string,
+  zCol: string,
+  maxGroups = 14
+): SurfaceGrid & { drawable: boolean } {
+  let best = buildObservedSurfaceGrid(rows, xCol, yCol, zCol, maxGroups);
+  let bestShare = shownCellShare(best.zMatrix);
+  const triples = numericTriples(rows, xCol, yCol, zCol);
+  const threeRowsPerCell = Math.floor(Math.sqrt(triples.length / 3));
+
+  for (let count = Math.max(3, Math.min(maxGroups, threeRowsPerCell)); count >= 3 && bestShare < 0.9; count--) {
+    const xs = equalCountGroups(triples.map((t) => t[0]), count);
+    const ys = equalCountGroups(triples.map((t) => t[1]), count);
+    const cells = ys.means.map(() => xs.means.map(() => ({ sum: 0, size: 0 })));
+    for (const [x, y, z] of triples) {
+      const cell = cells[ys.groupOf.get(y)!][xs.groupOf.get(x)!];
+      cell.sum += z;
+      cell.size += 1;
+    }
+    const zMatrix = cells.map((row) => row.map((cell) => (cell.size ? cell.sum / cell.size : null)));
+    const share = shownCellShare(zMatrix);
+    if (share <= bestShare) continue;
+    const filled = zMatrix.flat().filter((v) => v !== null).length;
+    bestShare = share;
+    best = {
+      xCenters: xs.means,
+      yCenters: ys.means,
+      zMatrix,
+      coveragePct: roundNum((filled / (xs.means.length * ys.means.length)) * 100, 1),
+    };
+  }
+  return { ...best, drawable: bestShare > 0 };
 }
 
 // ============================================================================

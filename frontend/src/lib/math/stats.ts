@@ -8,7 +8,8 @@ import { fmt, texNum, type Solution } from "./core";
 export interface StatsResult extends Solution {
   histogram?: { bins: { from: number; to: number; count: number }[]; data: number[] };
   boxplot?: { min: number; q1: number; median: number; q3: number; max: number; outliers: number[] };
-  scatter?: { points: { x: number; y: number }[]; fit?: { m: number; b: number; r2?: number }[]; fitPoly?: string };
+  /** `coeffs` is a regression's fitted polynomial, constant term first. Distributions have none. */
+  scatter?: { points: { x: number; y: number }[]; coeffs?: number[] };
 }
 
 export function parseNumbers(raw: string): number[] {
@@ -454,7 +455,7 @@ export function regressionSteps(pairsText: string, degree: number): StatsResult 
         resultTex: `\\hat{y} = ${fmt(m)}\\,x ${b >= 0 ? "+" : "-"} ${fmt(Math.abs(b))},\\qquad r = ${fmt(r)}`,
         resultText: `y = ${m}*x + (${b}); r=${fmt(r)}; R2=${fmt(r2)}`,
         steps,
-        scatter: { points: pairs, fit: [{ m, b }] },
+        scatter: { points: pairs, coeffs: [b, m] },
       };
     }
     // polynomial regression degree d: solve normal equations via least squares
@@ -500,7 +501,7 @@ export function regressionSteps(pairsText: string, degree: number): StatsResult 
         resultTex: `\\hat{y} = ${coeffs.map((c, i) => `${fmt(c)}\\,x^{${i}}`).reverse().join(" + ")},\\quad R^2 = ${fmt(r2)}`,
         resultText: coeffs.map((c, i) => `${c}*x^${i}`).join(" + "),
         steps,
-        scatter: { points: pairs, fit: [], fitPoly: coeffs.map((c, i) => `(${c})*x^${i}`).join(" + ") },
+        scatter: { points: pairs, coeffs },
         notes: [`R² = ${fmt(r2)} — the model explains ${fmt(r2 * 100)}% of the variation in y.`],
       };
   } catch (e) {

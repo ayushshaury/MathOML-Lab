@@ -21,7 +21,9 @@ import {
 } from "@/components/ui/dialog";
 import { computeKDE } from "@/lib/math/eda";
 import { useInk } from "@/lib/theme";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
+  buildDrawableSurfaceGrid,
   buildObservedSurfaceGrid,
   computeGroupedStats,
   computePairMetrics,
@@ -201,6 +203,9 @@ const DEFAULT_CAMERA = {
   center: { x: 0, y: 0, z: 0 },
   up: { x: 0, y: 0, z: 1 },
 };
+
+/** A step further back, so the whole scene fits a phone's width */
+const PHONE_CAMERA = { ...DEFAULT_CAMERA, eye: { x: 2.1, y: 2.1, z: 1.65 } };
 
 const CATEGORICAL_PALETTE = [
   "#059669",
@@ -411,13 +416,13 @@ function buildPlotlySpec(
     }
 
     case "surface": {
-      const grid = buildObservedSurfaceGrid(sampledRows, cfg.xCol, cfg.yCol, cfg.zCol);
-      if (grid.xCenters.length < 3 || grid.yCenters.length < 3) {
+      const grid = buildDrawableSurfaceGrid(sampledRows, cfg.xCol, cfg.yCol, cfg.zCol);
+      if (grid.xCenters.length < 3 || grid.yCenters.length < 3 || !grid.drawable) {
         return {
           data: [],
           is3D: true,
           layout: baseLayout,
-          warning: "Insufficient distinct (X, Y) coordinates to form a genuine observed 3D surface lattice.",
+          warning: "Not enough different (X, Y) combinations to form a surface. Choose other X and Y columns, or use 3D Scatter.",
         };
       }
       const warning =
@@ -1154,6 +1159,7 @@ function buildPlotlySpec(
           ...baseLayout,
           margin: { l: 70, r: 30, t: 54, b: 60 },
           dragmode: "select",
+          showlegend: false,
           title: { text: cfg.customTitle || `Pair Plot (SPLOM): ${selCols.join(", ")}${sampleNote}`, font: { size: 14, weight: 700 } },
         },
       };
@@ -1214,6 +1220,7 @@ function buildPlotlySpec(
           is3D: false,
           layout: {
             ...baseLayout,
+            showlegend: false,
             title: { text: cfg.customTitle || `${cfg.aggMethod.toUpperCase()} of ${numCol} by ${catCol}`, font: { size: 14, weight: 700 } },
             xaxis: { title: { text: catCol } },
             yaxis: { title: { text: `${cfg.aggMethod}(${numCol})` } },
@@ -1241,6 +1248,7 @@ function buildPlotlySpec(
         is3D: false,
         layout: {
           ...baseLayout,
+          showlegend: false,
           title: { text: cfg.customTitle || `Category Frequency Bar Chart: ${catCol}`, font: { size: 14, weight: 700 } },
           xaxis: { title: { text: catCol } },
           yaxis: { title: { text: "Record Count" } },
@@ -1385,6 +1393,7 @@ function buildPlotlySpec(
         layout: {
           ...baseLayout,
           margin: { l: 120, r: 30, t: 50, b: 50 },
+          showlegend: false,
           title: { text: cfg.customTitle || "Dataset Missingness Breakdown (% Missing by Column)", font: { size: 14, weight: 700 } },
           xaxis: { title: { text: "Missing Percentage (%)" }, range: [0, Math.max(15, Math.max(...sorted.map((c) => c.missingPct)) * 1.15)] },
           yaxis: { autorange: "reversed" },
@@ -1392,6 +1401,29 @@ function buildPlotlySpec(
       };
     }
   }
+}
+
+/** The same chart for a phone: Plotly cuts off a long title, and a colour bar at the side leaves a 3D scene too little width. */
+function fitPhone(spec: ReturnType<typeof buildPlotlySpec>): ReturnType<typeof buildPlotlySpec> {
+  const layout = { ...spec.layout } as Record<string, any>;
+  const lines: string[] = [];
+  for (const word of String(layout.title?.text ?? "").split(" ")) {
+    const last = lines.length - 1;
+    if (last >= 0 && `${lines[last]} ${word}`.length <= 36) lines[last] += ` ${word}`;
+    else lines.push(word);
+  }
+  layout.title = { ...layout.title, text: lines.join("<br>"), y: 1, yref: "container", yanchor: "top", pad: { t: 14 } };
+  layout.margin = { ...layout.margin, t: layout.margin.t + 18 * (lines.length - 1) };
+  if (!spec.is3D) return { ...spec, layout };
+
+  if (layout.scene) layout.scene = { ...layout.scene, camera: PHONE_CAMERA };
+  const below = { orientation: "h", x: 0.5, y: 0, yanchor: "top", len: 0.9, thickness: 12 };
+  const data = (spec.data as Record<string, any>[]).map((trace) => ({
+    ...trace,
+    ...(trace.colorbar && { colorbar: { ...trace.colorbar, ...below } }),
+    ...(trace.marker?.colorbar && { marker: { ...trace.marker, colorbar: { ...trace.marker.colorbar, ...below } } }),
+  }));
+  return { ...spec, data: data as Data[], layout };
 }
 
 /** What the element shows now, zoom and camera included, in light colours: the PDF report is printed on white. */
@@ -1419,19 +1451,22 @@ export function PlotlyEDAChart({
   onImageCaptureReady?: (captureFn: () => Promise<string | null>) => void;
 }) {
   const plotDivRef = useRef<HTMLDivElement | null>(null);
-  const fullDivRef = useRef<HTMLDivElement | null>(null);
+  const drawnType = useRef<PlotlyChartType | null>(null);
   const plotlyRef = useRef<typeof import("plotly.js-dist-min") | null>(null);
   const [plotlyReady, setPlotlyReady] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [fullDiv, setFullDiv] = useState<HTMLDivElement | null>(null);
   const [clickedRecord, setClickedRecord] = useState<{ index: number; row: DataRow } | null>(null);
 
   const { dark } = useInk();
+  const phone = useIsMobile();
   const eligibility = useMemo(() => isChartTypeEligible(config.chartType, profile), [config.chartType, profile]);
 
   const spec = useMemo(() => {
     if (!eligibility.eligible) return null;
-    return buildPlotlySpec(rows, profile, config, dark);
-  }, [rows, profile, config, eligibility.eligible, dark]);
+    const built = buildPlotlySpec(rows, profile, config, dark);
+    return phone ? fitPhone(built) : built;
+  }, [rows, profile, config, eligibility.eligible, dark, phone]);
 
   useEffect(() => {
     setClickedRecord(null);
@@ -1471,7 +1506,11 @@ export function PlotlyEDAChart({
   useEffect(() => {
     const el = plotDivRef.current;
     const Plotly = plotlyRef.current;
-    if (!plotlyReady || !Plotly || !el || !spec || spec.data.length === 0) return;
+    if (!plotlyReady || !Plotly || !el) return;
+    if (!spec || spec.data.length === 0) {
+      Plotly.purge(el); // the last chart must not stay under a "cannot draw this" message
+      return;
+    }
 
     const plotConfig: Partial<Config> = {
       responsive: true,
@@ -1479,7 +1518,10 @@ export function PlotlyEDAChart({
       modeBarButtonsToRemove: ["sendChartToCloud"],
     };
 
-    Plotly.react(el, spec.data, { ...spec.layout, height }, plotConfig);
+    // Updating in place can keep parts of another chart type, such as heatmap cells under a pair plot, so a new type starts clean
+    const draw = drawnType.current === config.chartType ? Plotly.react : Plotly.newPlot;
+    drawnType.current = config.chartType;
+    draw(el, spec.data, { ...spec.layout, height }, plotConfig);
 
     const handleClick = (ev: any) => {
       const pt = ev?.points?.[0];
@@ -1497,32 +1539,38 @@ export function PlotlyEDAChart({
     return () => {
       if (gd.removeAllListeners) gd.removeAllListeners("plotly_click");
     };
-  }, [plotlyReady, spec, height, rows]);
+  }, [plotlyReady, spec, height, rows, config.chartType]);
 
-  // Render fullscreen modal view when open
+  // Render fullscreen modal view. The popup adds its box to the page after this component has rendered, so wait for the box itself
   useEffect(() => {
-    const el = fullDivRef.current;
     const Plotly = plotlyRef.current;
-    if (!fullscreenOpen || !plotlyReady || !Plotly || !el || !spec || spec.data.length === 0) return;
+    if (!fullDiv || !plotlyReady || !Plotly || !spec || spec.data.length === 0) return;
+    Plotly.react(fullDiv, spec.data, spec.layout, { responsive: true, displaylogo: false });
+  }, [fullDiv, plotlyReady, spec]);
 
-    const timer = setTimeout(() => {
-      Plotly.react(
-        el,
-        spec.data,
-        { ...spec.layout, height: Math.max(540, window.innerHeight - 170) },
-        { responsive: true, displaylogo: false }
-      );
-    }, 80);
-    return () => clearTimeout(timer);
-  }, [fullscreenOpen, plotlyReady, spec]);
+  // Free a chart when its box leaves the page. Plotly would keep it alive, and browsers allow only a few 3D charts at once
+  useEffect(() => {
+    const el = plotDivRef.current;
+    if (!el) return;
+    return () => {
+      plotlyRef.current?.purge(el);
+    };
+  }, [eligibility.eligible]);
+  useEffect(() => {
+    if (!fullDiv) return;
+    return () => {
+      plotlyRef.current?.purge(fullDiv);
+    };
+  }, [fullDiv]);
 
   const handleResetCamera = () => {
+    const camera = phone ? PHONE_CAMERA : DEFAULT_CAMERA;
     const Plotly = plotlyRef.current;
     if (Plotly && plotDivRef.current && spec?.is3D) {
-      Plotly.relayout(plotDivRef.current, { "scene.camera": DEFAULT_CAMERA } as any);
+      Plotly.relayout(plotDivRef.current, { "scene.camera": camera } as any);
     }
-    if (Plotly && fullDivRef.current && fullscreenOpen && spec?.is3D) {
-      Plotly.relayout(fullDivRef.current, { "scene.camera": DEFAULT_CAMERA } as any);
+    if (Plotly && fullDiv && spec?.is3D) {
+      Plotly.relayout(fullDiv, { "scene.camera": camera } as any);
     }
   };
 
@@ -1563,7 +1611,7 @@ export function PlotlyEDAChart({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {spec?.is3D && (
             <Button size="sm" variant="outline" onClick={handleResetCamera} className="h-8 gap-1.5 rounded-lg border-zinc-200 text-xs font-medium text-zinc-700 hover:bg-zinc-100">
               <RotateCcw className="h-3.5 w-3.5" /> Reset Camera
@@ -1626,12 +1674,12 @@ export function PlotlyEDAChart({
 
       {/* Fullscreen Dialog */}
       <Dialog open={fullscreenOpen} onOpenChange={setFullscreenOpen}>
-        <DialogContent className="max-w-[95vw] w-[95vw] h-[90vh] flex flex-col p-4 sm:p-6 bg-white">
-          <DialogHeader className="flex flex-row items-center justify-between space-y-0 pb-3 border-b border-zinc-200">
-            <DialogTitle className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
-              <Camera className="h-4 w-4 text-zinc-500" /> Chart Explorer
+        <DialogContent showCloseButton={false} aria-describedby={undefined} className="max-w-[95vw] sm:max-w-[95vw] w-[95vw] h-[90dvh] max-h-[150vw] sm:max-h-none flex flex-col p-4 sm:p-6 bg-white">
+          <DialogHeader className="flex flex-row flex-wrap items-center justify-between space-y-0 pb-3 border-b border-zinc-200">
+            <DialogTitle className="text-sm font-semibold text-zinc-900 flex items-center gap-2 whitespace-nowrap">
+              <Camera className="hidden sm:block h-4 w-4 text-zinc-500" /> Chart Explorer
             </DialogTitle>
-            <div className="flex items-center gap-2 pr-6">
+            <div className="flex items-center gap-2">
               {spec?.is3D && (
                 <Button size="sm" variant="outline" onClick={handleResetCamera} className="h-8 gap-1 text-xs rounded-lg border-zinc-200">
                   <RotateCcw className="h-3.5 w-3.5" /> Reset Camera
@@ -1643,7 +1691,7 @@ export function PlotlyEDAChart({
             </div>
           </DialogHeader>
           <div className="flex-1 w-full bg-white rounded-xl border border-zinc-200 overflow-hidden">
-            <div ref={fullDivRef} className="w-full h-full" />
+            <div ref={setFullDiv} className="w-full h-full" />
           </div>
         </DialogContent>
       </Dialog>

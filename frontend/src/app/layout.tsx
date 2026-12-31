@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "katex/dist/katex.min.css";
 import "./globals.css";
-import { Toaster } from "@/components/ui/toaster";
+import { Toaster } from "@/components/ui/sonner";
 import { InteractiveBackground } from "@/components/ui/InteractiveBackground";
 import { Analytics } from "@vercel/analytics/next";
 
