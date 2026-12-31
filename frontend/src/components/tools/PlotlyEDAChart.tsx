@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { computeKDE } from "@/lib/math/eda";
+import { useInk } from "@/lib/theme";
 import {
   buildObservedSurfaceGrid,
   computeGroupedStats,
@@ -214,11 +215,48 @@ const CATEGORICAL_PALETTE = [
   "#65a30d",
 ];
 
+/** Backgrounds, grid and text for each theme. The series colours above read well on both, so they are shared. */
+const DARK_AXIS = {
+  gridcolor: "rgba(255,255,255,0.09)",
+  zerolinecolor: "rgba(255,255,255,0.22)",
+  linecolor: "rgba(255,255,255,0.22)",
+};
+const CHART_LOOK = {
+  light: {
+    ink: "#0f172a",
+    mark: "#0f172a",
+    edge: "#ffffff",
+    boxLine: "#0369a1",
+    grid3d: "#cbd5e1",
+    wall3d: "#f8fafc",
+    correlation: { colorscale: "RdBu", reversescale: true },
+    layout: { paper_bgcolor: "rgba(255,255,255,0)", plot_bgcolor: "rgba(248,250,252,0.7)" } as Partial<Layout>,
+  },
+  dark: {
+    ink: "#d0d0d6",
+    mark: "#f5f5f7",
+    edge: "#0d0d0f",
+    boxLine: "#38bdf8",
+    grid3d: "#3a3a40",
+    wall3d: "#131316",
+    correlation: { colorscale: [[0, "#c22f4d"], [0.5, "#26262b"], [1, "#1f7fe0"]] },
+    layout: {
+      paper_bgcolor: "#0d0d0f", // solid, so an exported picture stays readable anywhere
+      plot_bgcolor: "#121215",
+      modebar: { bgcolor: "rgba(0,0,0,0)", color: "rgba(255,255,255,0.4)", activecolor: "#f5f5f7" },
+      // A template reaches every axis, including the many in a pair plot
+      template: { layout: { xaxis: DARK_AXIS, yaxis: DARK_AXIS } },
+    } as unknown as Partial<Layout>,
+  },
+};
+
 function buildPlotlySpec(
   rows: DataRow[],
   profile: DatasetProfile,
-  cfg: PlotlyChartConfig
+  cfg: PlotlyChartConfig,
+  dark: boolean
 ): { data: Data[]; layout: Partial<Layout>; warning?: string; is3D: boolean } {
+  const look = CHART_LOOK[dark ? "dark" : "light"];
   const { sampledRows, isSampled, originalCount } = sampleRowsForCharts(rows, 4000);
   const sampleNote = isSampled ? ` (showing ${sampledRows.length.toLocaleString()} sampled of ${originalCount.toLocaleString()} rows)` : "";
 
@@ -231,9 +269,8 @@ function buildPlotlySpec(
   const is3D = PLOTLY_3D_CHARTS.some((c) => c.id === cfg.chartType);
 
   const baseLayout: Partial<Layout> = {
-    paper_bgcolor: "rgba(255,255,255,0)",
-    plot_bgcolor: "rgba(248,250,252,0.7)",
-    font: { family: "Inter, system-ui, sans-serif", size: 12, color: "#0f172a" },
+    ...look.layout,
+    font: { family: "Inter, system-ui, sans-serif", size: 12, color: look.ink },
     margin: is3D ? { l: 10, r: 10, t: 48, b: 10 } : { l: 60, r: 28, t: 52, b: 56 },
     hovermode: is3D ? "closest" : "closest",
     autosize: true,
@@ -312,7 +349,7 @@ function buildPlotlySpec(
               size: grpSizes,
               color: CATEGORICAL_PALETTE[gIdx % CATEGORICAL_PALETTE.length],
               opacity: 0.86,
-              line: { width: 0.6, color: "#ffffff" },
+              line: { width: 0.6, color: look.edge },
             },
             line: { width: 2.5, color: CATEGORICAL_PALETTE[gIdx % CATEGORICAL_PALETTE.length] },
           } as Data);
@@ -343,7 +380,7 @@ function buildPlotlySpec(
               showscale: true,
               colorbar: { title: { text: hasColor ? cfg.colorCol : zLabel }, thickness: 14 },
               opacity: 0.88,
-              line: { width: 0.5, color: "#ffffff" },
+              line: { width: 0.5, color: look.edge },
             },
             line: { width: 3, color: "#0284c7" },
           } as Data,
@@ -364,9 +401,9 @@ function buildPlotlySpec(
           ...baseLayout,
           title: { text: cfg.customTitle || defaultTitle, font: { size: 14, weight: 700 } },
           scene: {
-            xaxis: { title: { text: xLabel }, gridcolor: "#cbd5e1", backgroundcolor: "#f8fafc" },
-            yaxis: { title: { text: yLabel }, gridcolor: "#cbd5e1", backgroundcolor: "#f8fafc" },
-            zaxis: { title: { text: zLabel }, gridcolor: "#cbd5e1", backgroundcolor: "#f8fafc" },
+            xaxis: { title: { text: xLabel }, gridcolor: look.grid3d, backgroundcolor: look.wall3d },
+            yaxis: { title: { text: yLabel }, gridcolor: look.grid3d, backgroundcolor: look.wall3d },
+            zaxis: { title: { text: zLabel }, gridcolor: look.grid3d, backgroundcolor: look.wall3d },
             camera: DEFAULT_CAMERA,
           },
         },
@@ -399,7 +436,7 @@ function buildPlotlySpec(
             connectgaps: false,
             colorbar: { title: { text: zLabel }, thickness: 14 },
             contours: {
-              z: { show: true, usecolormap: true, highlightcolor: "#0f172a", project: { z: true } },
+              z: { show: true, usecolormap: true, highlightcolor: look.mark, project: { z: true } },
             },
           } as Data,
         ],
@@ -462,7 +499,7 @@ function buildPlotlySpec(
             y,
             z,
             customdata: valid.map((i) => i.idx),
-            marker: { size: Math.max(3, markerSize - 2), color: "#0f172a", opacity: 0.65 },
+            marker: { size: Math.max(3, markerSize - 2), color: look.mark, opacity: 0.65 },
           } as Data,
         ],
         is3D: true,
@@ -768,7 +805,7 @@ function buildPlotlySpec(
             name: xLabel,
             x: vals,
             nbinsx: cfg.bins,
-            marker: { color: "#059669", line: { color: "#ffffff", width: 1 } },
+            marker: { color: "#059669", line: { color: look.edge, width: 1 } },
           } as Data,
         ],
         is3D: false,
@@ -827,7 +864,7 @@ function buildPlotlySpec(
             jitter: 0.28,
             pointpos: -1.6,
             marker: { color: "#0284c7", size: 5, opacity: 0.65 },
-            line: { color: "#0369a1" },
+            line: { color: look.boxLine },
           } as Data,
         ],
         is3D: false,
@@ -943,7 +980,7 @@ function buildPlotlySpec(
               size: cfg.chartType === "bubble" ? 10 : markerSize + 1,
               color: CATEGORICAL_PALETTE[gIdx % CATEGORICAL_PALETTE.length],
               opacity: 0.8,
-              line: { width: 0.7, color: "#ffffff" },
+              line: { width: 0.7, color: look.edge },
             },
           } as Data);
           gIdx++;
@@ -963,7 +1000,7 @@ function buildPlotlySpec(
             showscale: hasColor && colorColType === "numerical",
             colorbar: hasColor && colorColType === "numerical" ? { title: { text: cfg.colorCol }, thickness: 14 } : undefined,
             opacity: 0.8,
-            line: { width: 0.8, color: "#ffffff" },
+            line: { width: 0.8, color: look.edge },
           },
         } as Data);
       }
@@ -1042,8 +1079,7 @@ function buildPlotlySpec(
             y: cols,
             zmin: -1,
             zmax: 1,
-            colorscale: "RdBu",
-            reversescale: true,
+            ...look.correlation,
             text: matrix.map((row) => row.map((v) => v.toFixed(2))) as any,
             texttemplate: "%{text}",
             hovertemplate: "%{x} vs %{y}: r = %{z:.3f}<extra></extra>",
@@ -1109,7 +1145,7 @@ function buildPlotlySpec(
               color: colorVals ?? "#0284c7",
               colorscale: colorScale,
               opacity: 0.72,
-              line: { width: 0.4, color: "#ffffff" },
+              line: { width: 0.4, color: look.edge },
             },
           } as Data,
         ],
@@ -1358,6 +1394,17 @@ function buildPlotlySpec(
   }
 }
 
+/** What the element shows now, zoom and camera included, in light colours: the PDF report is printed on white. */
+function lightFigure(el: HTMLElement, rows: DataRow[], profile: DatasetProfile, cfg: PlotlyChartConfig) {
+  const { data, layout } = buildPlotlySpec(rows, profile, cfg, false);
+  const figure = { ...layout } as Record<string, any>;
+  for (const [key, now] of Object.entries((el as any).layout ?? {}) as [string, any][]) {
+    if (/^[xy]axis\d*$/.test(key)) figure[key] = { ...figure[key], range: now.range, autorange: now.autorange };
+    if (key === "scene") figure.scene = { ...figure.scene, camera: now.camera };
+  }
+  return { data, layout: figure };
+}
+
 export function PlotlyEDAChart({
   rows,
   profile,
@@ -1378,12 +1425,13 @@ export function PlotlyEDAChart({
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [clickedRecord, setClickedRecord] = useState<{ index: number; row: DataRow } | null>(null);
 
+  const { dark } = useInk();
   const eligibility = useMemo(() => isChartTypeEligible(config.chartType, profile), [config.chartType, profile]);
 
   const spec = useMemo(() => {
     if (!eligibility.eligible) return null;
-    return buildPlotlySpec(rows, profile, config);
-  }, [rows, profile, config, eligibility.eligible]);
+    return buildPlotlySpec(rows, profile, config, dark);
+  }, [rows, profile, config, eligibility.eligible, dark]);
 
   useEffect(() => {
     setClickedRecord(null);
@@ -1407,7 +1455,8 @@ export function PlotlyEDAChart({
     onImageCaptureReady(async () => {
       if (!plotlyRef.current || !plotDivRef.current) return null;
       try {
-        return await plotlyRef.current.toImage(plotDivRef.current, {
+        const el = plotDivRef.current;
+        return await plotlyRef.current.toImage(dark ? (lightFigure(el, rows, profile, config) as any) : el, {
           format: "png",
           width: 900,
           height: 520,
@@ -1416,7 +1465,7 @@ export function PlotlyEDAChart({
         return null;
       }
     });
-  }, [onImageCaptureReady, plotlyReady, spec]);
+  }, [onImageCaptureReady, plotlyReady, spec, dark, rows, profile, config]);
 
   // Render normal view
   useEffect(() => {

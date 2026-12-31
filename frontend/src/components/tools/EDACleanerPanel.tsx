@@ -174,7 +174,7 @@ export function EDACleanerPanel({
 
           <Button
             size="sm"
-            className="w-full rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white h-9"
+            className="w-full rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-primary-foreground h-9"
             onClick={() =>
               onApply({
                 type: "handle_missing",
@@ -261,7 +261,7 @@ export function EDACleanerPanel({
           {numCols.length > 0 && (
             <Button
               size="sm"
-              className="w-full rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white h-9"
+              className="w-full rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-primary-foreground h-9"
               onClick={() =>
                 onApply({
                   type: "outliers",
@@ -377,7 +377,7 @@ export function EDACleanerPanel({
 
           <Button
             size="sm"
-            className="w-full rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white h-9"
+            className="w-full rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-primary-foreground h-9"
             onClick={() =>
               onApply({
                 type: "filter_rows",
@@ -444,7 +444,7 @@ export function EDACleanerPanel({
               variant={profile.duplicateRowCount > 0 ? "default" : "outline"}
               className={cn(
                 "rounded-xl text-xs font-medium gap-1.5 h-8",
-                profile.duplicateRowCount > 0 ? "bg-zinc-900 text-white" : "border-zinc-200 text-zinc-600"
+                profile.duplicateRowCount > 0 ? "bg-zinc-900 text-primary-foreground" : "border-zinc-200 text-zinc-600"
               )}
               onClick={() => onApply({ type: "remove_duplicates" })}
             >

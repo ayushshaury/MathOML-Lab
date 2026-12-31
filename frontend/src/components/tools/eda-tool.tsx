@@ -606,7 +606,7 @@ fig_scatter.show()`
               className={cn(
                 "px-3 py-1 rounded-full text-xs font-medium transition-all border",
                 originalDataset.id === ds.id
-                  ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
+                  ? "bg-zinc-900 text-primary-foreground border-zinc-900 shadow-2xs"
                   : "bg-zinc-50 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
               )}
             >
@@ -652,7 +652,7 @@ fig_scatter.show()`
                   onClick={() => setActiveTab(t.id)}
                   className={cn(
                     "px-3.5 py-1 rounded-full text-xs font-medium transition-all flex items-center gap-1.5",
-                    isActive ? "bg-white text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
+                    isActive ? "bg-raised text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -858,7 +858,7 @@ fig_scatter.show()`
                   className={cn(
                     "px-3 py-1 rounded-full text-xs font-medium transition-all border",
                     chartConfig.chartType === rec.type
-                      ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
+                      ? "bg-zinc-900 text-primary-foreground border-zinc-900 shadow-2xs"
                       : "bg-zinc-50 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
                   )}
                 >
@@ -877,7 +877,7 @@ fig_scatter.show()`
                 }}
                 className={cn(
                   "px-3 py-1 rounded-full transition-all",
-                  chartDimMode === "2d" ? "bg-white text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
+                  chartDimMode === "2d" ? "bg-raised text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
                 2D Charts
@@ -893,7 +893,7 @@ fig_scatter.show()`
                 }}
                 className={cn(
                   "px-3 py-1 rounded-full transition-all",
-                  chartDimMode === "3d" ? "bg-white text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
+                  chartDimMode === "3d" ? "bg-raised text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
                 3D WebGL
@@ -1099,7 +1099,7 @@ fig_scatter.show()`
                               className={cn(
                                 "px-2.5 py-1 rounded-full text-xs font-medium border transition-colors",
                                 checked
-                                  ? "bg-zinc-900 text-white border-zinc-900"
+                                  ? "bg-zinc-900 text-primary-foreground border-zinc-900"
                                   : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
                               )}
                             >
@@ -1414,7 +1414,7 @@ fig_scatter.show()`
                             <td
                               className={cn(
                                 "py-2 px-4 font-semibold",
-                                Math.abs(p.pearson) >= 0.7 ? "text-[#0071e3]" : "text-zinc-700"
+                                Math.abs(p.pearson) >= 0.7 ? "text-brand" : "text-zinc-700"
                               )}
                             >
                               {p.pearson}
@@ -1481,7 +1481,7 @@ fig_scatter.show()`
                           <tr key={g.group} className="hover:bg-zinc-50/70">
                             <td className="py-2 px-3 font-sans font-semibold text-zinc-900">{g.group}</td>
                             <td className="py-2 px-3 text-zinc-600">{g.count}</td>
-                            <td className="py-2 px-3 font-semibold text-[#0071e3]">{g.mean}</td>
+                            <td className="py-2 px-3 font-semibold text-brand">{g.mean}</td>
                             <td className="py-2 px-3 text-zinc-700">{g.median}</td>
                             <td className="py-2 px-3 text-zinc-600">
                               {g.min} / {g.max}
@@ -1510,7 +1510,7 @@ fig_scatter.show()`
                 onClick={() => setCleaningView("tools")}
                 className={cn(
                   "px-3.5 py-1 rounded-full transition-all",
-                  cleaningView === "tools" ? "bg-white text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
+                  cleaningView === "tools" ? "bg-raised text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
                 Cleaning Tools
@@ -1520,7 +1520,7 @@ fig_scatter.show()`
                 onClick={() => setCleaningView("preview")}
                 className={cn(
                   "px-3.5 py-1 rounded-full transition-all",
-                  cleaningView === "preview" ? "bg-white text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
+                  cleaningView === "preview" ? "bg-raised text-zinc-900 shadow-2xs font-semibold" : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
                 Transform Simulator

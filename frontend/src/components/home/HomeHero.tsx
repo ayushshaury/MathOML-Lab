@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { MotionConfig, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { MathText } from "@/components/math/MathText";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { POINT_COUNT, createHeroScene, type DescentReadout, type HeroScene, type HeroStage } from "./hero-scene";
 
@@ -30,6 +31,7 @@ interface HomeHeroProps {
 
 export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
   const reduced = useReducedMotion();
+  const theme = useTheme();
   const [stage, setStage] = useState<HeroStage>(DEFAULT_STAGE);
   const section = useRef<HTMLElement | null>(null);
   const sceneHost = useRef<HTMLDivElement | null>(null);
@@ -52,7 +54,8 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
     };
     const build = (at: HeroStage) => {
       scene.current?.destroy();
-      scene.current = createHeroScene(host, box, { still, onReadout, onRestored: build });
+      const dark = document.documentElement.classList.contains("dark");
+      scene.current = createHeroScene(host, box, { still, dark, onReadout, onRestored: build });
       scene.current?.setStage(at);
     };
     build(DEFAULT_STAGE);
@@ -61,6 +64,10 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
       scene.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    scene.current?.setDark(theme === "dark");
+  }, [theme]);
 
   const goTo = (next: HeroStage) => {
     setStage(next);
@@ -115,10 +122,10 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
         <div className="home-grid pointer-events-none relative grid grid-cols-1 gap-y-6 pb-6 pt-10 @3xl:gap-y-12 @5xl:min-h-[clamp(600px,calc(100svh-48px),940px)] @5xl:grid-cols-2 @5xl:items-center @5xl:gap-x-10 @5xl:py-8 @7xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)]">
           <motion.div style={{ y: textY }}>
             {/* Logo strip: name and fields on one line where there is room, stacked where there is not */}
-            <div className="hero-rise relative grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[0.35em] rounded-[0.62em] border border-white bg-white/70 py-[0.32em] pl-[0.4em] pr-[0.6em] text-[clamp(26px,1.9cqw,32px)] shadow-[inset_0_1px_0_#fff,0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-14px_rgba(15,23,42,0.18)] @7xl:flex @7xl:p-[0.22em] @7xl:pr-[0.55em]">
+            <div className="hero-rise relative grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[0.35em] rounded-[0.62em] border border-white bg-white/70 dark:border-white/80 dark:bg-zinc-50/80 py-[0.32em] pl-[0.4em] pr-[0.6em] text-[clamp(26px,1.9cqw,32px)] shadow-[inset_0_1px_0_#fff,0_1px_2px_rgba(15,23,42,0.05),0_12px_32px_-14px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_12px_32px_-14px_#000] @7xl:flex @7xl:p-[0.22em] @7xl:pr-[0.55em]">
               <div className="row-span-2">{mark}</div>
               {wordmark}
-              <span aria-hidden="true" className="hidden h-[0.75em] w-px bg-black/10 @7xl:block" />
+              <span aria-hidden="true" className="hidden h-[0.75em] w-px bg-black/10 dark:bg-zinc-300 @7xl:block" />
               <p className="text-xs font-medium tracking-tight text-zinc-500">
                 {FIELDS.map((field, i) => (
                   <Fragment key={field.label}>
@@ -126,7 +133,7 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
                     <span
                       className={cn(
                         "whitespace-nowrap transition-colors duration-500",
-                        stage === field.stage && "text-[#0071e3]"
+                        stage === field.stage && "text-brand"
                       )}
                     >
                       {field.label}
@@ -141,14 +148,14 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
                   initial={{ x: "-120%", skewX: -14 }}
                   animate={{ x: "520%", skewX: -14 }}
                   transition={{ duration: 1.3, delay: 0.25, ease: "easeInOut" }}
-                  className="absolute inset-y-0 left-0 w-1/5 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                  className="absolute inset-y-0 left-0 w-1/5 bg-gradient-to-r from-transparent via-[#fff]/40 to-transparent dark:via-[#fff]/20"
                 />
               </span>
             </div>
 
             <h1
               aria-label={LINES.join(" ")}
-              className="brand-wordmark mt-7 text-[9.2cqw] font-bold leading-[1.08] tracking-[-0.04em] text-[#1d1d1f] @3xl:text-[7.6cqw] @5xl:mt-8 @5xl:text-[min(4.8cqw,10svh,92px)]"
+              className="brand-wordmark mt-7 text-[9.2cqw] font-bold leading-[1.08] tracking-[-0.04em] text-foreground @3xl:text-[7.6cqw] @5xl:mt-8 @5xl:text-[min(4.8cqw,10svh,92px)]"
             >
               {LINES.map((line, i) => (
                 <span key={line} aria-hidden="true" className="-mb-[0.26em] -ml-[0.1em] block overflow-hidden pb-[0.26em] pl-[0.1em]">
@@ -166,7 +173,7 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
                     </span>
                     <span
                       className={cn(
-                        "font-editorial [grid-area:1/1] -my-[0.2em] -ml-[0.08em] bg-gradient-to-br from-[#0071e3] via-[#2563eb] to-[#4f46e5] bg-clip-text px-[0.08em] py-[0.2em] text-[1.14em] font-normal italic leading-[0.93] text-transparent transition-opacity duration-500",
+                        "font-editorial [grid-area:1/1] -my-[0.2em] -ml-[0.08em] bg-gradient-to-br from-[#0071e3] via-[#2563eb] to-[#4f46e5] dark:from-[#2997ff] dark:via-[#4f8dff] dark:to-[#8480ff] bg-clip-text px-[0.08em] py-[0.2em] text-[1.14em] font-normal italic leading-[0.93] text-transparent transition-opacity duration-500",
                         stage === i ? "opacity-100" : "opacity-0"
                       )}
                     >
@@ -189,7 +196,7 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
               <button
                 type="button"
                 onClick={() => onOpenTool("eda-studio")}
-                className="apple-clay-dark group inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xl px-5 text-[13px] font-semibold text-white active:scale-[0.97]"
+                className="apple-clay-primary group inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xl px-5 text-[13px] font-semibold text-primary-foreground active:scale-[0.97]"
               >
                 Open EDA Studio
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -204,7 +211,7 @@ export function HomeHero({ mark, wordmark, onOpenTool }: HomeHeroProps) {
               <button
                 type="button"
                 onClick={() => onOpenTool("graph-3d")}
-                className="inline-flex h-11 cursor-pointer items-center rounded-xl text-[13px] font-medium text-[#0071e3] @lg:px-2.5 underline-offset-4 hover:underline"
+                className="inline-flex h-11 cursor-pointer items-center rounded-xl text-[13px] font-medium text-brand @lg:px-2.5 underline-offset-4 hover:underline"
               >
                 3D Surfaces
               </button>

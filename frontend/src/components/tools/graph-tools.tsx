@@ -200,7 +200,7 @@ export function Graph2DTool() {
                   <Label htmlFor="area-to" className="text-xs text-zinc-600">To</Label>
                   <Input id="area-to" value={areaTo} onChange={(e) => setAreaTo(e.target.value)} className="mt-1 font-mono h-9 text-xs border-zinc-200 bg-white rounded-xl" inputMode="decimal" />
                 </div>
-                <Button onClick={computeArea} className="h-9 font-medium text-xs bg-zinc-900 text-white hover:bg-zinc-800 rounded-xl">
+                <Button onClick={computeArea} className="h-9 font-medium text-xs bg-zinc-900 text-primary-foreground hover:bg-zinc-800 rounded-xl">
                   Compute
                 </Button>
               </div>
@@ -581,7 +581,7 @@ export function Graph3DTool() {
                   className={cn(
                     "rounded-full px-3 py-1 text-xs font-medium transition-all shrink-0",
                     selectedCat === cat.id
-                      ? "bg-zinc-900 text-white shadow-2xs"
+                      ? "bg-zinc-900 text-primary-foreground shadow-2xs"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-600"
                   )}
                 >

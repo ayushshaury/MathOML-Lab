@@ -85,7 +85,7 @@ export function StepsView({ solution }: { solution: Solution }) {
                   className={cn(
                     "absolute left-0 top-0.5 h-7 w-7 rounded-full flex items-center justify-center text-xs font-semibold shadow-2xs",
                     i === solution.steps.length - 1
-                      ? "bg-zinc-900 text-white"
+                      ? "bg-zinc-900 text-primary-foreground"
                       : "bg-white border border-zinc-200 text-zinc-700"
                   )}
                 >

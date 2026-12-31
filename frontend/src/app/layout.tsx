@@ -8,6 +8,10 @@ import { Analytics } from "@vercel/analytics/next";
 const geistSans = { variable: "--font-geist-sans" };
 const geistMono = { variable: "--font-geist-mono" };
 
+/** Runs before the first paint, so a saved dark theme never flashes light first. Light is the default. */
+const THEME_SCRIPT =
+  'try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}';
+
 export const metadata: Metadata = {
   title: "MathOML — Mathematics, Data Analysis & Machine Learning",
   description:
@@ -38,8 +42,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -47,7 +52,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[#fbfbfa] text-[#1d1d1f] min-h-screen selection:bg-[#0071e3]/15 selection:text-[#0071e3]`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-page text-foreground min-h-screen`}>
         <InteractiveBackground />
         <div className="relative z-10 flex min-h-screen flex-col">
           {children}

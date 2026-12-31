@@ -23,6 +23,7 @@ export interface HeroScene {
   setPointer: (nx: number, ny: number) => void;
   /** Start a descent at the surface point under these canvas coordinates. False if none is there. */
   dropAt: (px: number, py: number) => boolean;
+  setDark: (dark: boolean) => void;
   destroy: () => void;
 }
 
@@ -66,15 +67,17 @@ function descend(x0: number, y0: number): DescentReadout[] {
 
 /* ---------------------------- shaders ---------------------------- */
 
+// Light theme: pale ground, deeper colour with height. Dark theme: black ground, brighter with height.
 const RAMP = `
+uniform float uDark;
 vec3 ramp(float h) {
-  vec3 base = vec3(0.955, 0.972, 0.995);
+  vec3 base = mix(vec3(0.955, 0.972, 0.995), vec3(0.028, 0.042, 0.078), uDark);
   float u = clamp(h / 7.0, 0.0, 1.0);
   float d = clamp(-h / 6.0, 0.0, 1.0);
-  vec3 up = mix(base, vec3(0.22, 0.74, 0.97), smoothstep(0.0, 0.42, u));
-  up = mix(up, vec3(0.0, 0.443, 0.89), smoothstep(0.35, 1.0, u));
-  vec3 dn = mix(base, vec3(0.506, 0.549, 0.973), smoothstep(0.0, 0.45, d));
-  dn = mix(dn, vec3(0.31, 0.275, 0.898), smoothstep(0.4, 1.0, d));
+  vec3 up = mix(base, mix(vec3(0.22, 0.74, 0.97), vec3(0.0, 0.33, 0.75), uDark), smoothstep(0.0, 0.42, u));
+  up = mix(up, mix(vec3(0.0, 0.443, 0.89), vec3(0.27, 0.77, 1.0), uDark), smoothstep(0.35, 1.0, u));
+  vec3 dn = mix(base, mix(vec3(0.506, 0.549, 0.973), vec3(0.24, 0.2, 0.7), uDark), smoothstep(0.0, 0.45, d));
+  dn = mix(dn, mix(vec3(0.31, 0.275, 0.898), vec3(0.57, 0.5, 1.0), uDark), smoothstep(0.4, 1.0, d));
   return h >= 0.0 ? up : dn;
 }`;
 
@@ -117,10 +120,12 @@ void main() {
   float spec = pow(max(dot(n, normalize(l + v)), 0.0), 60.0);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   // Shadows lean blue rather than grey, and highlights blend to white rather than add, so nothing burns out
-  vec3 c = ramp(vH) * mix(vec3(0.66, 0.77, 0.96), vec3(1.0), smoothstep(0.1, 0.9, diff));
-  c = mix(c, vec3(1.0), min(spec * 0.42 + rim * 0.3, 1.0));
+  vec3 shade = mix(vec3(0.66, 0.77, 0.96), vec3(0.4, 0.48, 0.7), uDark);
+  vec3 c = ramp(vH) * mix(shade, vec3(1.0), smoothstep(0.1, 0.9, diff));
+  // White gloss would look like fog on the black ground, so in the dark theme the surface shines in its own colour
+  c = mix(c, mix(vec3(1.0), ramp(vH) * 1.6 + 0.12, uDark), min(spec * 0.42 + rim * 0.3, 1.0));
   float strength = clamp(abs(vH) / 4.0, 0.0, 1.0);
-  vec3 line = mix(vec3(0.0, 0.443, 0.89), vec3(1.0), strength);
+  vec3 line = mix(mix(vec3(0.0, 0.443, 0.89), vec3(0.18, 0.48, 0.9), uDark), vec3(1.0), strength);
   c = mix(c, line, grid(vP * 5.0) * mix(0.3, 0.12, uContour));
   float k = vH * 1.25;
   float iso = 1.0 - min(abs(fract(k - 0.5) - 0.5) / max(fwidth(k), 1e-4), 1.0);
@@ -135,7 +140,7 @@ in vec4 aCloud; // x, y, z, cluster
 in vec2 aGrad;
 uniform mat4 uM;
 uniform vec3 uEye;
-uniform float uMorph, uTime, uSize;
+uniform float uMorph, uTime, uSize, uDark;
 out vec3 vC; out float vA;
 void main() {
   float t = clamp(uMorph * 1.7 - aData.w * 0.7, 0.0, 1.0);
@@ -148,9 +153,13 @@ void main() {
   float w = s * 0.7;
   p.xy = mat2(cos(w), sin(w), -sin(w), cos(w)) * p.xy;
   vec3 cc = aCloud.w < 0.5 ? vec3(0.0, 0.443, 0.89) : aCloud.w < 1.5 ? vec3(0.31, 0.275, 0.898) : vec3(0.02, 0.588, 0.412);
-  // On the surface: a deeper tone of the colour below, fading out where the slope turns edge-on
+  vec3 lit = aCloud.w < 0.5 ? vec3(0.16, 0.59, 1.0) : aCloud.w < 1.5 ? vec3(0.53, 0.48, 1.0) : vec3(0.06, 0.76, 0.54);
+  cc = mix(cc, lit * 0.8, uDark);
+  // On the surface: a deeper tone of the colour below (lighter in the dark theme), fading out where the slope turns edge-on
   vec3 deep = aData.z >= 0.0 ? vec3(0.0, 0.33, 0.76) : vec3(0.25, 0.21, 0.76);
-  vC = mix(cc, mix(vec3(0.52, 0.67, 0.93), deep, smoothstep(0.3, 3.0, abs(aData.z))), t);
+  deep = mix(deep, aData.z >= 0.0 ? vec3(0.3, 0.55, 0.75) : vec3(0.45, 0.42, 0.75), uDark);
+  vec3 ground = mix(vec3(0.52, 0.67, 0.93), vec3(0.1, 0.24, 0.48), uDark);
+  vC = mix(cc, mix(ground, deep, smoothstep(0.3, 3.0, abs(aData.z))), t);
   float facing = dot(normalize(vec3(-aGrad * ${Z.toFixed(2)}, 1.0)), normalize(uEye - p));
   vA = mix(0.78, smoothstep(3.0, 2.1, length(aData.xy)) * smoothstep(0.12, 0.5, facing), t);
   gl_Position = uM * vec4(p, 1.0);
@@ -214,6 +223,28 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram 
   return program;
 }
 
+/** Colours of the descent paths and the minimum's label, drawn on the 2D overlay. */
+const TONES = {
+  light: {
+    casing: "rgba(255,255,255,0.9)",
+    path: "#1d1d1f",
+    ring: "rgba(255,255,255,0.95)",
+    ball: ["#ffffff", "#5b5b60", "#161618"],
+    stem: "rgba(29,29,31,0.55)",
+    label: "#1d1d1f",
+    text: "#ffffff",
+  },
+  dark: {
+    casing: "rgba(0,0,0,0.6)",
+    path: "#ffffff",
+    ring: "rgba(0,0,0,0.6)",
+    ball: ["#ffffff", "#ececf1", "#9d9da8"],
+    stem: "rgba(255,255,255,0.65)",
+    label: "#f5f5f7",
+    text: "#0a0a0b",
+  },
+};
+
 /* ----------------------------- scene ----------------------------- */
 
 interface Run {
@@ -228,6 +259,7 @@ interface Run {
 interface HeroSceneOptions {
   /** Draw single frames instead of animating. */
   still: boolean;
+  dark: boolean;
   onReadout: (r: DescentReadout) => void;
   /** The browser dropped the WebGL context and has recovered: build a new scene at this stage. */
   onRestored: (stage: HeroStage) => void;
@@ -318,17 +350,17 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
 
   const uniforms = (program: WebGLProgram, names: string[]) =>
     Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)]));
-  const su = uniforms(surface, ["uM", "uReveal", "uContour", "uEye", "uHover", "uFade"]);
-  const pu = uniforms(points, ["uM", "uEye", "uMorph", "uTime", "uSize", "uAlpha", "uFade"]);
+  const su = uniforms(surface, ["uM", "uReveal", "uContour", "uEye", "uHover", "uFade", "uDark"]);
+  const pu = uniforms(points, ["uM", "uEye", "uMorph", "uTime", "uSize", "uAlpha", "uFade", "uDark"]);
 
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
   gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(0, 0, 0, 0);
 
   /* state */
   const still = opts.still;
+  let dark = opts.dark;
   const starts: [number, number][] = [[0.75, -0.35], [-0.35, 0.95], [-1.0, -1.05], [0.95, 0.35]];
   const minimum = descend(0.2, -1.5).at(-1)!;
   let stage: HeroStage = 0;
@@ -443,6 +475,7 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (contour < 0.02) return;
+    const tone = dark ? TONES.dark : TONES.light;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -455,9 +488,9 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
         const z = p.f * Z + 0.03;
         return { s: project(p.x, p.y, z), hide: hidden(p.x, p.y, z) };
       });
-      // One stroke per visible or hidden stretch: white casing first, then ink
+      // One stroke per visible or hidden stretch: casing first, then ink
       for (const pass of [0, 1]) {
-        ctx.strokeStyle = pass ? "#1d1d1f" : "rgba(255,255,255,0.9)";
+        ctx.strokeStyle = pass ? tone.path : tone.casing;
         ctx.lineWidth = pass ? (run.lead ? 2.4 : 1.6) : run.lead ? 6 : 4.4;
         for (let i = 1; i < pts.length; ) {
           const { hide } = pts[i];
@@ -473,12 +506,12 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
       const [hx, hy] = head.s;
       const size = run.lead ? 7.5 : 5.5;
       const ball = ctx.createRadialGradient(hx - size * 0.35, hy - size * 0.4, 0.5, hx, hy, size);
-      ball.addColorStop(0, "#ffffff");
-      ball.addColorStop(0.35, "#5b5b60");
-      ball.addColorStop(1, "#161618");
+      ball.addColorStop(0, tone.ball[0]);
+      ball.addColorStop(0.35, tone.ball[1]);
+      ball.addColorStop(1, tone.ball[2]);
       ctx.beginPath();
       ctx.arc(hx, hy, size + 2, 0, TAU);
-      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      ctx.fillStyle = tone.ring;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(hx, hy, size, 0, TAU);
@@ -499,7 +532,7 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
       ctx.font = '500 12px "JetBrains Mono", ui-monospace, monospace';
       const tw = ctx.measureText(text).width + 22;
       const ly = my - 46;
-      ctx.strokeStyle = "rgba(29,29,31,0.55)";
+      ctx.strokeStyle = tone.stem;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(mx, my - 11);
@@ -507,9 +540,9 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
       ctx.stroke();
       ctx.beginPath();
       ctx.roundRect(mx - tw / 2, ly - 13, tw, 26, 13);
-      ctx.fillStyle = "#1d1d1f";
+      ctx.fillStyle = tone.label;
       ctx.fill();
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = tone.text;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(text, mx, ly + 0.5);
@@ -521,6 +554,7 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
     const scale = camera();
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (reveal > 0.001) {
       gl.useProgram(surface);
       gl.bindVertexArray(surfaceVao);
@@ -530,6 +564,7 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
       gl.uniform3f(su.uEye, ...eye);
       gl.uniform2f(su.uHover, ...hover);
       gl.uniform2f(su.uFade, ...fade);
+      gl.uniform1f(su.uDark, dark ? 1 : 0);
       gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);
     }
     const alpha = 1 - 0.85 * contour;
@@ -542,6 +577,8 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
     gl.uniform1f(pu.uSize, Math.max(scale * 0.034, 24) * dpr);
     gl.uniform1f(pu.uAlpha, alpha);
     gl.uniform2f(pu.uFade, ...fade);
+    gl.uniform1f(pu.uDark, dark ? 1 : 0);
+    if (dark) gl.blendFunc(gl.ONE, gl.ONE); // on black the points add up as light
     gl.depthMask(false);
     gl.drawArrays(gl.POINTS, 0, count);
     gl.depthMask(true);
@@ -630,6 +667,10 @@ export function createHeroScene(host: HTMLElement, anchor: HTMLElement, opts: He
         draw();
       }
       return true;
+    },
+    setDark(next) {
+      dark = next;
+      if (still) draw();
     },
     destroy() {
       cancelAnimationFrame(frame);

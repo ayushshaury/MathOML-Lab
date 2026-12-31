@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useInk, type Ink } from "@/lib/theme";
 import {
   Brain, TrendingUp, Target, Zap, Network, Gamepad2,
   Play, Pause, RotateCcw, Copy, Check, Sparkles, Sliders,
@@ -923,6 +924,7 @@ export function DynamicModelCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  const ink = useInk();
   const [points, setPoints] = useState<Point2D[]>([
     { id: "1", x: -3.5, y: -2.1, label: 0 },
     { id: "2", x: -2.7, y: -1.3, label: 0 },
@@ -1065,11 +1067,11 @@ export function DynamicModelCanvas({
     const scale = Math.min(w, h) / 10.5;
 
     // Pure Crisp White Canvas
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = ink.paper;
     ctx.fillRect(0, 0, w, h);
 
     // Subtle Apple Hairline Grid
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.045)";
+    ctx.strokeStyle = ink.line(0.045);
     ctx.lineWidth = 1;
     for (let x = -5; x <= 5; x += 1) {
       ctx.beginPath();
@@ -1085,7 +1087,7 @@ export function DynamicModelCanvas({
     }
 
     // Crisp Coordinate Origin Axes
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.strokeStyle = ink.line(0.18);
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(0, cy);
@@ -1103,7 +1105,7 @@ export function DynamicModelCanvas({
       const wobble = isParallelRunning ? Math.sin(animTime * 2) * 0.06 : 0;
       const activeSlope = slope + wobble;
 
-      ctx.strokeStyle = "rgba(0, 113, 227, 0.35)";
+      ctx.strokeStyle = ink.blue(0.35);
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
       let totalMse = 0;
@@ -1118,7 +1120,7 @@ export function DynamicModelCanvas({
       ctx.setLineDash([]);
       const mse = points.length ? totalMse / points.length : 0;
 
-      ctx.strokeStyle = "#0071e3";
+      ctx.strokeStyle = ink.blue();
       ctx.lineWidth = 3;
       ctx.beginPath();
       const x1 = -5, y1 = activeSlope * x1 + intercept;
@@ -1140,7 +1142,7 @@ export function DynamicModelCanvas({
       const coeffs = fitPolynomial(points, degree);
       const isOverfit = degree >= 5;
 
-      ctx.strokeStyle = isOverfit ? "#e11d48" : "#0071e3";
+      ctx.strokeStyle = isOverfit ? ink.rose() : ink.blue();
       ctx.lineWidth = 3;
       ctx.beginPath();
       let totalErr = 0;
@@ -1170,7 +1172,7 @@ export function DynamicModelCanvas({
     // 3. RIDGE & LASSO
     } else if (topic.id === "ridge-lasso") {
       const olsCoeffs = fitPolynomial(points, 1, 0);
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.22)";
+      ctx.strokeStyle = ink.line(0.22);
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -1183,7 +1185,7 @@ export function DynamicModelCanvas({
       const isLassoZero = l2Reg > 5.5;
       const displaySlope = isLassoZero ? 0 : ridgeCoeffs[1];
 
-      ctx.strokeStyle = isLassoZero ? "#e11d48" : "#0071e3";
+      ctx.strokeStyle = isLassoZero ? ink.rose() : ink.blue();
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(cx - 5 * scale, cy - (displaySlope * -5 + ridgeCoeffs[0]) * scale);
@@ -1202,7 +1204,7 @@ export function DynamicModelCanvas({
     } else if (topic.id === "logistic-regression") {
       const { w1, w2, b } = fitLogisticRegression(points);
 
-      ctx.strokeStyle = "#0071e3";
+      ctx.strokeStyle = ink.blue();
       ctx.lineWidth = 3;
       ctx.beginPath();
       if (Math.abs(w2) > 1e-4) {
@@ -1239,7 +1241,7 @@ export function DynamicModelCanvas({
       const normW = Math.hypot(w1, w2) || 1;
       const marginPx = (1.0 / normW) * scale;
 
-      ctx.strokeStyle = "#18181b";
+      ctx.strokeStyle = ink.strong;
       ctx.lineWidth = 3;
       ctx.beginPath();
       if (Math.abs(w2) > 1e-4) {
@@ -1248,7 +1250,7 @@ export function DynamicModelCanvas({
       }
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(0, 113, 227, 0.45)";
+      ctx.strokeStyle = ink.blue(0.45);
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
       if (Math.abs(w2) > 1e-4) {
@@ -1267,7 +1269,7 @@ export function DynamicModelCanvas({
         const functionalMargin = ySigned * (w1 * p.x + w2 * p.y + b);
         if (functionalMargin <= 1.2) {
           svCount++;
-          ctx.strokeStyle = "#0071e3";
+          ctx.strokeStyle = ink.blue();
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(cx + p.x * scale, cy - p.y * scale, 11 + Math.sin(animTime * 3) * 1.5, 0, Math.PI * 2);
@@ -1287,7 +1289,7 @@ export function DynamicModelCanvas({
     } else if (topic.id === "decision-tree") {
       const { axis, threshold, giniGain } = findBestSplit(points);
 
-      ctx.strokeStyle = "#0071e3";
+      ctx.strokeStyle = ink.blue();
       ctx.lineWidth = 3;
       ctx.beginPath();
       if (axis === "x") {
@@ -1319,7 +1321,7 @@ export function DynamicModelCanvas({
       const kNearest = sorted.slice(0, knnK);
       const maxKDist = kNearest[kNearest.length - 1]?.dist || 1;
 
-      ctx.strokeStyle = "rgba(0, 113, 227, 0.35)";
+      ctx.strokeStyle = ink.blue(0.35);
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -1328,7 +1330,7 @@ export function DynamicModelCanvas({
       ctx.setLineDash([]);
 
       kNearest.forEach((nb) => {
-        ctx.strokeStyle = nb.label === 1 ? "rgba(0, 113, 227, 0.7)" : "rgba(225, 29, 72, 0.7)";
+        ctx.strokeStyle = nb.label === 1 ? ink.blue(0.7) : ink.rose(0.7);
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(probePx, probePy);
@@ -1336,11 +1338,11 @@ export function DynamicModelCanvas({
         ctx.stroke();
       });
 
-      ctx.fillStyle = "#18181b";
+      ctx.fillStyle = ink.strong;
       ctx.beginPath();
       ctx.arc(probePx, probePy, 7, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = ink.paper;
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -1358,7 +1360,7 @@ export function DynamicModelCanvas({
 
     // 8. K-MEANS CLUSTERING
     } else if (topic.id === "kmeans") {
-      const colors = ["#0071e3", "#e11d48", "#059669", "#d97706"];
+      const colors = [ink.blue(), ink.rose(), ink.green(), ink.amber()];
       const centroids: Array<{ x: number; y: number; count: number }> = Array.from({ length: kmeansK }, (_, i) => ({
         x: Math.cos((i * 2 * Math.PI) / kmeansK) * 2,
         y: Math.sin((i * 2 * Math.PI) / kmeansK) * 2,
@@ -1396,7 +1398,7 @@ export function DynamicModelCanvas({
         ctx.beginPath();
         ctx.arc(cx + c.x * scale, cy - c.y * scale, 9, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = ink.paper;
         ctx.lineWidth = 2.5;
         ctx.stroke();
 
@@ -1419,14 +1421,14 @@ export function DynamicModelCanvas({
     } else if (topic.id === "pca") {
       const { meanX, meanY, v1, v2, varRatio } = compute2DPCA(points);
 
-      ctx.strokeStyle = "#0071e3";
+      ctx.strokeStyle = ink.blue();
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(cx + (meanX - v1[0] * 5) * scale, cy - (meanY - v1[1] * 5) * scale);
       ctx.lineTo(cx + (meanX + v1[0] * 5) * scale, cy - (meanY + v1[1] * 5) * scale);
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.strokeStyle = ink.line(0.35);
       ctx.lineWidth = 1.8;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -1435,7 +1437,7 @@ export function DynamicModelCanvas({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = "rgba(0, 113, 227, 0.25)";
+      ctx.strokeStyle = ink.blue(0.25);
       ctx.lineWidth = 1.2;
       points.forEach((p) => {
         const dx = p.x - meanX;
@@ -1460,17 +1462,17 @@ export function DynamicModelCanvas({
 
     // Crisp Data Points (Apple Blue for Class 1, Coral Rose for Class 0)
     points.forEach((p) => {
-      ctx.fillStyle = p.label === 1 ? "#0071e3" : "#e11d48";
+      ctx.fillStyle = p.label === 1 ? ink.blue() : ink.rose();
       ctx.beginPath();
       ctx.arc(cx + p.x * scale, cy - p.y * scale, 6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = ink.paper;
       ctx.lineWidth = 2;
       ctx.stroke();
     });
 
     ctx.restore();
-  }, [points, topic, degree, l2Reg, svmC, knnK, kmeansK, probe, animTime, isParallelRunning]);
+  }, [points, topic, degree, l2Reg, svmC, knnK, kmeansK, probe, animTime, isParallelRunning, ink]);
 
   const activeStage = topic.pipelineStages[activePipelineStep] || topic.pipelineStages[0];
 
@@ -1480,7 +1482,7 @@ export function DynamicModelCanvas({
       <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/70 rounded-xl border border-zinc-200/80 bg-zinc-50/70 font-mono text-xs overflow-hidden">
         <div className="p-3">
           <span className="text-[10px] font-sans font-medium text-zinc-500 uppercase tracking-wider block">{telemetry.nameA}</span>
-          <span className="font-semibold text-[#0071e3] text-sm tabular-nums">{telemetry.metricA}</span>
+          <span className="font-semibold text-brand text-sm tabular-nums">{telemetry.metricA}</span>
         </div>
         <div className="p-3">
           <span className="text-[10px] font-sans font-medium text-zinc-500 uppercase tracking-wider block">{telemetry.nameB}</span>
@@ -1503,7 +1505,7 @@ export function DynamicModelCanvas({
       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200/60 pb-2.5">
           <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-white font-mono text-xs font-semibold">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-primary-foreground font-mono text-xs font-semibold">
               {activeStage.step}
             </span>
             <span className="text-xs font-semibold text-zinc-900">
@@ -1528,7 +1530,7 @@ export function DynamicModelCanvas({
               size="sm"
               disabled={activePipelineStep >= topic.pipelineStages.length - 1}
               onClick={() => onStepChange(Math.min(topic.pipelineStages.length - 1, activePipelineStep + 1))}
-              className="h-7 px-3 text-xs rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white"
+              className="h-7 px-3 text-xs rounded-lg bg-zinc-900 hover:bg-zinc-800 text-primary-foreground"
             >
               Next <ChevronRight className="h-3 w-3" />
             </Button>
@@ -1563,7 +1565,7 @@ export function DynamicModelCanvas({
               activeLabel === 1 ? "bg-[#0071e3] text-white shadow-2xs" : "text-zinc-600 hover:bg-zinc-100"
             )}
           >
-            <span className={cn("h-2 w-2 rounded-full", activeLabel === 1 ? "bg-white" : "bg-[#0071e3]")} /> Class 1
+            <span className={cn("h-2 w-2 rounded-full", activeLabel === 1 ? "bg-current" : "bg-[#0071e3]")} /> Class 1
           </button>
           <button
             onClick={() => setActiveLabel(0)}
@@ -1572,7 +1574,7 @@ export function DynamicModelCanvas({
               activeLabel === 0 ? "bg-rose-600 text-white shadow-2xs" : "text-zinc-600 hover:bg-zinc-100"
             )}
           >
-            <span className={cn("h-2 w-2 rounded-full", activeLabel === 0 ? "bg-white" : "bg-rose-600")} /> Class 0
+            <span className={cn("h-2 w-2 rounded-full", activeLabel === 0 ? "bg-current" : "bg-rose-600")} /> Class 0
           </button>
         </div>
 
@@ -1590,7 +1592,7 @@ export function DynamicModelCanvas({
 
           <button
             onClick={() => setIsParallelRunning(!isParallelRunning)}
-            className="px-3 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white font-medium text-xs flex items-center gap-1.5 ml-auto"
+            className="px-3 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-primary-foreground font-medium text-xs flex items-center gap-1.5 ml-auto"
           >
             {isParallelRunning ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             {isParallelRunning ? "Pause" : "Animate"}
@@ -1634,7 +1636,7 @@ export function DynamicModelCanvas({
               <div className="w-48">
                 <Slider value={[knnK]} min={1} max={7} step={2} onValueChange={([v]) => setKnnK(v)} />
               </div>
-              <span className="text-[#0071e3] text-xs font-medium">Drag the dark probe point across the canvas.</span>
+              <span className="text-brand text-xs font-medium">Drag the {ink.dark ? "white" : "dark"} probe point across the canvas.</span>
             </div>
           )}
           {topic.id === "kmeans" && (
@@ -1669,6 +1671,7 @@ export function GradientDescentLab({
   const isSGD = topic.id === "stochastic-gradient-descent";
   const isAdam = topic.id === "adam-optimizer";
 
+  const ink = useInk();
   const [landscape, setLandscape] = useState<"bowl" | "rosenbrock" | "saddle" | "beale">(
     isSGD ? "saddle" : isAdam ? "rosenbrock" : "bowl"
   );
@@ -1843,10 +1846,10 @@ export function GradientDescentLab({
     const scale = Math.min(width, height) / 7.0;
 
     // Pure Crisp White Surface
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = ink.paper;
     ctx.fillRect(0, 0, width, height);
 
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.05)";
+    ctx.strokeStyle = ink.line(0.05);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, cy);
@@ -1859,7 +1862,7 @@ export function GradientDescentLab({
     const { minX, minY } = evalLandscape(0, 0);
 
     levels.forEach((lvl, idx) => {
-      ctx.strokeStyle = `rgba(0, 113, 227, ${0.06 + idx * 0.015})`;
+      ctx.strokeStyle = ink.blue((0.06 + idx * 0.015) * (ink.dark ? 1.8 : 1));
       ctx.lineWidth = 1;
       ctx.beginPath();
       const numSteps = 72;
@@ -1892,22 +1895,22 @@ export function GradientDescentLab({
 
     const targetPx = cx + minX * scale;
     const targetPy = cy - minY * scale;
-    ctx.fillStyle = "#059669";
+    ctx.fillStyle = ink.green();
     ctx.beginPath();
     ctx.arc(targetPx, targetPy, 5.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = ink.paper;
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.strokeStyle = "rgba(5, 150, 105, 0.35)";
+    ctx.strokeStyle = ink.green(0.35);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(targetPx, targetPy, 10, 0, Math.PI * 2);
     ctx.stroke();
 
     if (path.length > 1) {
-      ctx.strokeStyle = "#0071e3";
+      ctx.strokeStyle = ink.blue();
       ctx.lineWidth = isSGD ? 1.8 : 2.5;
       ctx.beginPath();
       path.forEach((pt, idx) => {
@@ -1922,7 +1925,7 @@ export function GradientDescentLab({
         if (idx % 2 === 0 || idx === path.length - 1) {
           const px = cx + pt.x * scale;
           const py = cy - pt.y * scale;
-          ctx.fillStyle = idx === path.length - 1 ? "#0071e3" : "rgba(0, 113, 227, 0.35)";
+          ctx.fillStyle = idx === path.length - 1 ? ink.blue() : ink.blue(0.35);
           ctx.beginPath();
           ctx.arc(px, py, idx === path.length - 1 ? 5 : 2, 0, Math.PI * 2);
           ctx.fill();
@@ -1942,7 +1945,7 @@ export function GradientDescentLab({
       const tipX = currPx + dirX * arrowLength;
       const tipY = currPy + dirY * arrowLength;
 
-      ctx.strokeStyle = "#18181b";
+      ctx.strokeStyle = ink.strong;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(currPx, currPy);
@@ -1951,7 +1954,7 @@ export function GradientDescentLab({
 
       const angle = Math.atan2(dirY, dirX);
       const headLen = 6;
-      ctx.fillStyle = "#18181b";
+      ctx.fillStyle = ink.strong;
       ctx.beginPath();
       ctx.moveTo(tipX, tipY);
       ctx.lineTo(tipX - headLen * Math.cos(angle - Math.PI / 6), tipY - headLen * Math.sin(angle - Math.PI / 6));
@@ -1962,7 +1965,7 @@ export function GradientDescentLab({
       if (isSGD && (lastNoiseVector.nx !== 0 || lastNoiseVector.ny !== 0)) {
         const noiseTipX = currPx + (dirX * arrowLength + lastNoiseVector.nx * 7);
         const noiseTipY = currPy + (dirY * arrowLength - lastNoiseVector.ny * 7);
-        ctx.strokeStyle = "rgba(225, 29, 72, 0.5)";
+        ctx.strokeStyle = ink.rose(0.5);
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(currPx, currPy);
@@ -1975,14 +1978,14 @@ export function GradientDescentLab({
     const startPt = path[0] || w;
     const startPx = cx + startPt.x * scale;
     const startPy = cy - startPt.y * scale;
-    ctx.strokeStyle = "#18181b";
+    ctx.strokeStyle = ink.strong;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(startPx, startPy, 6, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
-  }, [w, path, evalLandscape, landscape, isSGD, learningRate, lastNoiseVector]);
+  }, [w, path, evalLandscape, landscape, isSGD, learningRate, lastNoiseVector, ink]);
 
   const currEval = evalLandscape(w.x, w.y);
   const activeStage = topic.pipelineStages[activePipelineStep] || topic.pipelineStages[0];
@@ -2013,7 +2016,7 @@ export function GradientDescentLab({
               className={cn(
                 "px-2.5 py-1 rounded-full text-xs font-medium transition-all",
                 landscape === l.id
-                  ? "bg-zinc-900 text-white shadow-2xs"
+                  ? "bg-zinc-900 text-primary-foreground shadow-2xs"
                   : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
               )}
             >
@@ -2085,7 +2088,7 @@ export function GradientDescentLab({
         </div>
         <div className="p-3">
           <span className="text-[10px] font-sans font-medium text-zinc-500 uppercase tracking-wider block">Loss J(w)</span>
-          <span className="font-semibold text-[#0071e3] tabular-nums">{currEval.loss.toFixed(4)}</span>
+          <span className="font-semibold text-brand tabular-nums">{currEval.loss.toFixed(4)}</span>
         </div>
         <div className="p-3">
           <span className="text-[10px] font-sans font-medium text-zinc-500 uppercase tracking-wider block">Gradient Norm</span>
@@ -2120,7 +2123,7 @@ export function GradientDescentLab({
               onClick={() => setDecayEnabled(!decayEnabled)}
               className={cn(
                 "px-3 py-1 rounded-full text-xs font-medium transition-all border",
-                decayEnabled ? "bg-zinc-900 text-white border-zinc-900" : "bg-white border-zinc-200 text-zinc-600"
+                decayEnabled ? "bg-zinc-900 text-primary-foreground border-zinc-900" : "bg-white border-zinc-200 text-zinc-600"
               )}
             >
               LR Decay: {decayEnabled ? "On" : "Off"}
@@ -2133,7 +2136,7 @@ export function GradientDescentLab({
       <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/60 p-4 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-white font-mono text-xs font-semibold">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-primary-foreground font-mono text-xs font-semibold">
               {activeStage.step}
             </span>
             <span className="text-xs font-semibold text-zinc-900">{activeStage.phase}</span>
@@ -2152,7 +2155,7 @@ export function GradientDescentLab({
               size="sm"
               disabled={activePipelineStep >= topic.pipelineStages.length - 1}
               onClick={() => onStepChange(Math.min(topic.pipelineStages.length - 1, activePipelineStep + 1))}
-              className="h-7 px-2.5 text-xs rounded-lg bg-zinc-900 text-white"
+              className="h-7 px-2.5 text-xs rounded-lg bg-zinc-900 text-primary-foreground"
             >
               Next
             </Button>
@@ -2175,7 +2178,6 @@ export function GradientDescentLab({
 
 interface OptimizerParticle {
   name: string;
-  color: string;
   x: number;
   y: number;
   vx: number;
@@ -2190,18 +2192,23 @@ interface OptimizerParticle {
   path: Array<{ x: number; y: number }>;
 }
 
+/** Line colour of each optimizer. The purple differs by theme, to stay clear of Adam's blue on black. */
+const racerColor = (name: string, ink: Ink) =>
+  ({ SGD: ink.rose(), Momentum: ink.amber(), RMSProp: ink.violet })[name] ?? ink.blue();
+
 export function OptimizationLossLab() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ink = useInk();
   const [lossFunc, setLossFunc] = useState<"rosenbrock" | "saddle" | "bowl" | "beale">("rosenbrock");
   const [learningRate] = useState<number>(0.02);
   const [isRacing, setIsRacing] = useState<boolean>(true);
   const [stepCount, setStepCount] = useState<number>(0);
 
   const [particles, setParticles] = useState<OptimizerParticle[]>([
-    { name: "SGD", color: "#e11d48", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
-    { name: "Momentum", color: "#d97706", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
-    { name: "RMSProp", color: "#6366f1", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
-    { name: "Adam", color: "#0071e3", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
+    { name: "SGD", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
+    { name: "Momentum", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
+    { name: "RMSProp", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
+    { name: "Adam", x: -1.5, y: 1.5, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [] },
   ]);
 
   const computeLossAndGrad = useCallback((x: number, y: number) => {
@@ -2227,10 +2234,10 @@ export function OptimizationLossLab() {
     const startY = lossFunc === "rosenbrock" ? 1.5 : 2;
     setStepCount(0);
     setParticles([
-      { name: "SGD", color: "#e11d48", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
-      { name: "Momentum", color: "#d97706", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
-      { name: "RMSProp", color: "#6366f1", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
-      { name: "Adam", color: "#0071e3", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
+      { name: "SGD", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
+      { name: "Momentum", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
+      { name: "RMSProp", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
+      { name: "Adam", x: startX, y: startY, vx: 0, vy: 0, sx: 0, sy: 0, m_x: 0, m_y: 0, v_x: 0, v_y: 0, t: 0, path: [{ x: startX, y: startY }] },
     ]);
   }, [lossFunc]);
 
@@ -2315,12 +2322,12 @@ export function OptimizationLossLab() {
     const cy = h / 2;
     const scale = Math.min(w, h) / 6.5;
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = ink.paper;
     ctx.fillRect(0, 0, w, h);
 
     const levels = [0.1, 0.4, 1.0, 2.5, 5.0, 10.0, 20.0, 40.0];
     levels.forEach((lvl, idx) => {
-      ctx.strokeStyle = `rgba(0, 0, 0, ${0.04 + idx * 0.015})`;
+      ctx.strokeStyle = ink.line(0.04 + idx * 0.015);
       ctx.beginPath();
       for (let angle = 0; angle <= Math.PI * 2; angle += 0.05) {
         const r = Math.sqrt(lvl) * 0.7;
@@ -2335,17 +2342,17 @@ export function OptimizationLossLab() {
 
     const targetX = lossFunc === "rosenbrock" ? 1 : 0;
     const targetY = lossFunc === "rosenbrock" ? 1 : 0;
-    ctx.fillStyle = "#059669";
+    ctx.fillStyle = ink.green();
     ctx.beginPath();
     ctx.arc(cx + targetX * scale, cy - targetY * scale, 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = ink.paper;
     ctx.lineWidth = 2;
     ctx.stroke();
 
     particles.forEach((p) => {
       if (p.path.length < 2) return;
-      ctx.strokeStyle = p.color;
+      ctx.strokeStyle = racerColor(p.name, ink);
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       p.path.forEach((pt, idx) => {
@@ -2357,14 +2364,14 @@ export function OptimizationLossLab() {
       ctx.stroke();
 
       const head = p.path[p.path.length - 1];
-      ctx.fillStyle = p.color;
+      ctx.fillStyle = racerColor(p.name, ink);
       ctx.beginPath();
       ctx.arc(cx + head.x * scale, cy - head.y * scale, 5, 0, Math.PI * 2);
       ctx.fill();
     });
 
     ctx.restore();
-  }, [particles, lossFunc]);
+  }, [particles, lossFunc, ink]);
 
   return (
     <div className="space-y-4">
@@ -2383,7 +2390,7 @@ export function OptimizationLossLab() {
               className={cn(
                 "px-2.5 py-1 rounded-full text-xs font-medium transition-all",
                 lossFunc === l.id
-                  ? "bg-zinc-900 text-white shadow-2xs"
+                  ? "bg-zinc-900 text-primary-foreground shadow-2xs"
                   : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
               )}
             >
@@ -2421,7 +2428,7 @@ export function OptimizationLossLab() {
             <div key={p.name} className="p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 space-y-1">
               <div className="flex items-center justify-between">
                 <span className="font-sans font-semibold flex items-center gap-1.5 text-zinc-900">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} />
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: racerColor(p.name, ink) }} />
                   {p.name}
                 </span>
                 <span className="text-[10px] text-zinc-400">t={p.t}</span>
@@ -2445,6 +2452,7 @@ export function OptimizationLossLab() {
 /* ------------------------------------------------------------------ */
 
 export function QLearningGridworld() {
+  const ink = useInk();
   const [gridSize] = useState(5);
   const [agentPos, setAgentPos] = useState({ r: 0, c: 0 });
   const [goalPos] = useState({ r: 4, c: 4 });
@@ -2550,10 +2558,10 @@ export function QLearningGridworld() {
                 isTrap && "bg-rose-50 border-rose-200 text-rose-600",
                 !isGoal && !isTrap && "bg-white border-zinc-200/80"
               )}
-              style={!isGoal && !isTrap ? { backgroundColor: `rgba(0, 113, 227, ${intensity * 0.16})` } : {}}
+              style={!isGoal && !isTrap ? { backgroundColor: ink.blue(intensity * (ink.dark ? 0.36 : 0.16)) } : {}}
             >
               {isAgent && (
-                <div className="h-6 w-6 rounded-full bg-zinc-900 text-white flex items-center justify-center font-semibold text-[10px] shadow-xs">
+                <div className="h-6 w-6 rounded-full bg-zinc-900 text-primary-foreground flex items-center justify-center font-semibold text-[10px] shadow-xs">
                   AI
                 </div>
               )}
@@ -2623,7 +2631,7 @@ export function MLArenaTool() {
       <div className="rounded-2xl bg-white border border-zinc-200/80 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.025),0_6px_20px_rgba(0,0,0,0.02)] space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-100 pb-5">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-2xs">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-primary-foreground shadow-2xs">
               <Brain className="h-5 w-5" />
             </span>
             <div>
@@ -2652,7 +2660,7 @@ export function MLArenaTool() {
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all shrink-0",
                   activeParadigm === p.id
-                    ? "bg-white text-zinc-900 shadow-2xs font-semibold"
+                    ? "bg-raised text-zinc-900 shadow-2xs font-semibold"
                     : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
@@ -2674,7 +2682,7 @@ export function MLArenaTool() {
               className={cn(
                 "rounded-full border px-3.5 py-1 text-xs font-medium transition-all shrink-0",
                 selectedTopicId === topic.id
-                  ? "border-zinc-900 bg-zinc-900 text-white shadow-2xs"
+                  ? "border-zinc-900 bg-zinc-900 text-primary-foreground shadow-2xs"
                   : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-700"
               )}
             >
@@ -2695,7 +2703,7 @@ export function MLArenaTool() {
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all",
                   studioMode === "dynamic-canvas"
-                    ? "bg-white text-zinc-900 shadow-2xs font-semibold"
+                    ? "bg-raised text-zinc-900 shadow-2xs font-semibold"
                     : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
@@ -2708,7 +2716,7 @@ export function MLArenaTool() {
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all",
                   studioMode === "race"
-                    ? "bg-white text-zinc-900 shadow-2xs font-semibold"
+                    ? "bg-raised text-zinc-900 shadow-2xs font-semibold"
                     : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
@@ -2721,7 +2729,7 @@ export function MLArenaTool() {
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all",
                   studioMode === "3d"
-                    ? "bg-white text-zinc-900 shadow-2xs font-semibold"
+                    ? "bg-raised text-zinc-900 shadow-2xs font-semibold"
                     : "text-zinc-600 hover:text-zinc-900"
                 )}
               >
@@ -2789,7 +2797,7 @@ export function MLArenaTool() {
                   className={cn(
                     "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all",
                     infoTab === t.id
-                      ? "bg-white text-zinc-900 shadow-2xs font-semibold"
+                      ? "bg-raised text-zinc-900 shadow-2xs font-semibold"
                       : "text-zinc-600 hover:text-zinc-900"
                   )}
                 >
@@ -2816,7 +2824,7 @@ export function MLArenaTool() {
             <div className="space-y-4 text-left">
               <div className="space-y-1.5">
                 <span className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#0071e3]" /> Objective Formulation
+                  <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Objective Formulation
                 </span>
                 <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 overflow-x-auto text-sm text-zinc-900">
                   <MathText tex={activeTopic.math.objective} display />
@@ -2827,7 +2835,7 @@ export function MLArenaTool() {
               {activeTopic.math.gradient && (
                 <div className="space-y-1.5">
                   <span className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#0071e3]" /> Gradient Vector
+                    <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Gradient Vector
                   </span>
                   <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 overflow-x-auto text-sm text-zinc-900">
                     <MathText tex={activeTopic.math.gradient} display />
@@ -2839,7 +2847,7 @@ export function MLArenaTool() {
               {activeTopic.math.closedForm && (
                 <div className="space-y-1.5">
                   <span className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#0071e3]" /> Analytical Solution
+                    <CheckCircle2 className="h-3.5 w-3.5 text-brand" /> Analytical Solution
                   </span>
                   <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 overflow-x-auto text-sm text-zinc-900">
                     <MathText tex={activeTopic.math.closedForm} display />

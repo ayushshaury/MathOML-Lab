@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { compileFn } from "@/lib/math/core";
 import { cn } from "@/lib/utils";
+import { useInk } from "@/lib/theme";
 import { toast } from "sonner";
 
 interface Plot3DProps {
@@ -117,6 +118,7 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [size, setSize] = useState({ w: 640, h: height });
+  const { dark, paper } = useInk();
 
   // Camera orientation
   const [cam, setCam] = useState<Cam>({ yaw: -0.75, pitch: 0.52, zoom: 1 });
@@ -235,10 +237,9 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const dark = false;
     const bgGrad = ctx.createRadialGradient(size.w / 2, size.h / 2, 10, size.w / 2, size.h / 2, size.w * 0.7);
-    bgGrad.addColorStop(0, "#ffffff");
-    bgGrad.addColorStop(1, "#fafafa");
+    bgGrad.addColorStop(0, paper);
+    bgGrad.addColorStop(1, dark ? "#09090b" : "#fafafa");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, size.w, size.h);
 
@@ -404,7 +405,7 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
 
         // Dot product with directional light
         const dot = Math.max(0, (nx * lx + ny * ly + nz * lz) / nLen);
-        const lightShade = 0.42 + dot * 0.58; // Ambient + Diffuse
+        const lightShade = dark ? 0.62 + dot * 0.5 : 0.42 + dot * 0.58; // Ambient + Diffuse, lifted so the deep end stays visible on black
 
         // Isoline detection for contour mode
         const isContour = Math.floor(t * 12) !== Math.floor(((z00 - zLo) / zSpan) * 12);
@@ -465,7 +466,7 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
     ctx.textAlign = "left";
     ctx.fillText(`z ∈ [${zLo.toFixed(2)}, ${(zLo + zSpan).toFixed(2)}]  (Δz = ${zSpan.toFixed(2)})`, 14, size.h - 14);
     ctx.fillText(`Domain: [${lo}, ${hi}]²  •  Mesh: ${N}×${N} (${N * N} nodes)`, 14, size.h - 28);
-  }, [size, cam, compiled, range, palette, renderMode, meshRes, showZeroPlane]);
+  }, [size, cam, compiled, range, palette, renderMode, meshRes, showZeroPlane, dark, paper]);
 
   /* Pointer interactions for free 3D rotation */
   const onPointerDown = (e: React.PointerEvent) => {
@@ -536,7 +537,7 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
     <div
       ref={wrapRef}
       className={cn(
-        "relative w-full rounded-2xl overflow-hidden border bg-card/60 backdrop-blur select-none transition-all shadow-md",
+        "@container relative w-full rounded-2xl overflow-hidden border bg-card/60 backdrop-blur select-none transition-all shadow-md",
         isFullscreen && "fixed inset-0 z-50 rounded-none bg-background",
         className
       )}
@@ -553,162 +554,165 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
         aria-label="Interactive 3D surface plot"
       />
 
-      {/* Floating Modern Toolbar (Top Right) */}
-      <div className="absolute top-3 right-3 flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white/90 backdrop-blur-md p-1 shadow-xs">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 hover:bg-muted"
-          title="Zoom in"
-          onClick={() => setCam((c) => ({ ...c, zoom: Math.min(c.zoom * 1.25, 8) }))}
-        >
-          <ZoomIn className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 hover:bg-muted"
-          title="Zoom out"
-          onClick={() => setCam((c) => ({ ...c, zoom: Math.max(c.zoom / 1.25, 0.2) }))}
-        >
-          <ZoomOut className="h-4 w-4" />
-        </Button>
-        <Button
-          variant={autoRotate ? "secondary" : "ghost"}
-          size="icon"
-          className={cn("h-8 w-8", autoRotate && "text-[#0071e3] bg-zinc-100")}
-          title={autoRotate ? "Pause rotation" : "Auto rotate surface"}
-          onClick={() => setAutoRotate(!autoRotate)}
-        >
-          {autoRotate ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 hover:bg-muted"
-          title="Reset to Isometric view"
-          onClick={() => setPresetView("iso")}
-        >
-          <RotateCcw className="h-4 w-4" />
-        </Button>
-
-        <div className="h-4 w-[1px] bg-border my-auto" />
-
-        {/* View Angles Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Camera Perspectives">
-              <Compass className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setPresetView("iso")}>Isometric View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setPresetView("top")}>Top (XY) View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setPresetView("front")}>Front (XZ) View</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setPresetView("side")}>Side (YZ) View</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Colormap Palette Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Colormap Palette">
-              <Palette className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {Object.entries(PALETTES).map(([key, item]) => (
-              <DropdownMenuItem key={key} onClick={() => setPalette(key as PaletteName)}>
-                <span className="flex items-center gap-2">
-                  <span
-                    className="h-3 w-3 rounded-full"
-                    style={{ background: `rgb(${item.stops[1].join(",")})` }}
-                  />
-                  {item.name}
-                </span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Render Mode Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Rendering Mode">
-              <Layers className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setRenderMode("solid")}>Solid Surface</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setRenderMode("wireframe")}>Wireframe Mesh</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setRenderMode("contours")}>Contour Lines</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setRenderMode("points")}>Point Cloud</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Mesh Density / Resolution Dropdown */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Mesh Quality & Density">
-              <Gauge className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setMeshRes(32)}>Fast / Draft (32×32)</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMeshRes(48)}>Balanced (48×48)</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setMeshRes(64)}>Ultra HD (64×64)</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Reference Waterplane Toggle */}
-        <Button
-          variant={showZeroPlane ? "secondary" : "ghost"}
-          size="icon"
-          className={cn("h-8 w-8", showZeroPlane && "text-[#0071e3] font-bold bg-[#0071e3]/10")}
-          title={showZeroPlane ? "Hide z=0 reference plane" : "Show z=0 reference grid"}
-          onClick={() => setShowZeroPlane(!showZeroPlane)}
-        >
-          <Grid3x3 className="h-4 w-4" />
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 hover:bg-muted"
-          title="Save image (PNG)"
-          onClick={downloadSnapshot}
-        >
-          <Camera className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 hover:bg-muted"
-          title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-          onClick={() => setIsFullscreen(!isFullscreen)}
-        >
-          {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-        </Button>
-      </div>
-
-      {/* Domain Controls (Top Left) */}
-      <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-white/90 backdrop-blur-md px-2 py-1 shadow-xs">
-        <span className="text-[11px] font-medium text-zinc-500 mr-1">Domain:</span>
-        {([-3, -5, -10, -20] as const).map((bound) => (
-          <button
-            key={bound}
-            type="button"
-            onClick={() => setRange([bound, Math.abs(bound)])}
-            className={cn(
-              "rounded-md px-2 py-0.5 text-xs font-mono transition-all",
-              range[0] === bound
-                ? "bg-zinc-900 text-white shadow-2xs font-medium"
-                : "hover:bg-zinc-100 text-zinc-600"
-            )}
+      {/* Both bars share one row and wrap when the plot is narrow, so neither covers the other */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-row-reverse flex-wrap items-start gap-2 *:pointer-events-auto">
+        {/* Floating Modern Toolbar (Top Right) */}
+        <div className="flex flex-wrap items-center justify-end gap-1 rounded-xl border border-zinc-200/80 bg-white/90 backdrop-blur-md p-1 shadow-xs">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 hover:bg-muted"
+            title="Zoom in"
+            onClick={() => setCam((c) => ({ ...c, zoom: Math.min(c.zoom * 1.25, 8) }))}
           >
-            ±{Math.abs(bound)}
-          </button>
-        ))}
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 hover:bg-muted"
+            title="Zoom out"
+            onClick={() => setCam((c) => ({ ...c, zoom: Math.max(c.zoom / 1.25, 0.2) }))}
+          >
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+          <Button
+            variant={autoRotate ? "secondary" : "ghost"}
+            size="icon"
+            className={cn("h-8 w-8", autoRotate && "text-brand bg-zinc-100")}
+            title={autoRotate ? "Pause rotation" : "Auto rotate surface"}
+            onClick={() => setAutoRotate(!autoRotate)}
+          >
+            {autoRotate ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 hover:bg-muted"
+            title="Reset to Isometric view"
+            onClick={() => setPresetView("iso")}
+          >
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+
+          <div className="h-4 w-[1px] bg-border my-auto" />
+
+          {/* View Angles Dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Camera Perspectives">
+                <Compass className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setPresetView("iso")}>Isometric View</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setPresetView("top")}>Top (XY) View</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setPresetView("front")}>Front (XZ) View</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setPresetView("side")}>Side (YZ) View</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Colormap Palette Dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Colormap Palette">
+                <Palette className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {Object.entries(PALETTES).map(([key, item]) => (
+                <DropdownMenuItem key={key} onClick={() => setPalette(key as PaletteName)}>
+                  <span className="flex items-center gap-2">
+                    <span
+                      className="h-3 w-3 rounded-full"
+                      style={{ background: `rgb(${item.stops[1].join(",")})` }}
+                    />
+                    {item.name}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Render Mode Dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Rendering Mode">
+                <Layers className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setRenderMode("solid")}>Solid Surface</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setRenderMode("wireframe")}>Wireframe Mesh</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setRenderMode("contours")}>Contour Lines</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setRenderMode("points")}>Point Cloud</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Mesh Density / Resolution Dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-muted" title="Mesh Quality & Density">
+                <Gauge className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setMeshRes(32)}>Fast / Draft (32×32)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setMeshRes(48)}>Balanced (48×48)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setMeshRes(64)}>Ultra HD (64×64)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Reference Waterplane Toggle */}
+          <Button
+            variant={showZeroPlane ? "secondary" : "ghost"}
+            size="icon"
+            className={cn("h-8 w-8", showZeroPlane && "text-brand font-bold bg-[#0071e3]/10")}
+            title={showZeroPlane ? "Hide z=0 reference plane" : "Show z=0 reference grid"}
+            onClick={() => setShowZeroPlane(!showZeroPlane)}
+          >
+            <Grid3x3 className="h-4 w-4" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 hover:bg-muted"
+            title="Save image (PNG)"
+            onClick={downloadSnapshot}
+          >
+            <Camera className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 hover:bg-muted"
+            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+            onClick={() => setIsFullscreen(!isFullscreen)}
+          >
+            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </Button>
+        </div>
+
+        {/* Domain Controls (Top Left) */}
+        <div className="mr-auto flex items-center gap-1.5 rounded-xl border border-zinc-200/80 bg-white/90 backdrop-blur-md px-2 py-1 shadow-xs">
+          <span className="text-[11px] font-medium text-zinc-500 mr-1">Domain:</span>
+          {([-3, -5, -10, -20] as const).map((bound) => (
+            <button
+              key={bound}
+              type="button"
+              onClick={() => setRange([bound, Math.abs(bound)])}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-xs font-mono transition-all",
+                range[0] === bound
+                  ? "bg-zinc-900 text-primary-foreground shadow-2xs font-medium"
+                  : "hover:bg-zinc-100 text-zinc-600"
+              )}
+            >
+              ±{Math.abs(bound)}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Dynamic Parameter `a` Slider Bar */}
@@ -738,7 +742,7 @@ export function Plot3D({ expr, className, height = 480 }: Plot3DProps) {
       )}
 
       {/* Footer Navigation Tip */}
-      <div className="absolute bottom-3 right-3 text-[11px] text-zinc-500 bg-white/85 backdrop-blur rounded-lg px-2.5 py-1 border border-zinc-200/80 shadow-2xs pointer-events-none">
+      <div className="hidden @xl:block absolute bottom-3 right-3 text-[11px] text-zinc-500 bg-white/85 backdrop-blur rounded-lg px-2.5 py-1 border border-zinc-200/80 shadow-2xs pointer-events-none">
         Drag to rotate · Scroll to zoom
       </div>
     </div>

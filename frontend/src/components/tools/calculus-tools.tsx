@@ -243,14 +243,14 @@ export function LimitTool() {
               <div className="flex rounded-md border p-1 mt-1.5 bg-muted/40">
                 <button
                   type="button"
-                  className={`flex-1 rounded px-2 py-1.5 text-sm transition-colors ${mode === "limit" ? "bg-background shadow font-medium" : "text-muted-foreground"}`}
+                  className={`flex-1 rounded px-2 py-1.5 text-sm transition-colors ${mode === "limit" ? "bg-raised shadow font-medium" : "text-muted-foreground"}`}
                   onClick={() => setMode("limit")}
                 >
                   Limit
                 </button>
                 <button
                   type="button"
-                  className={`flex-1 rounded px-2 py-1.5 text-sm transition-colors ${mode === "continuity" ? "bg-background shadow font-medium" : "text-muted-foreground"}`}
+                  className={`flex-1 rounded px-2 py-1.5 text-sm transition-colors ${mode === "continuity" ? "bg-raised shadow font-medium" : "text-muted-foreground"}`}
                   onClick={() => setMode("continuity")}
                 >
                   Continuity

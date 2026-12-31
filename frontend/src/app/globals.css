@@ -1,7 +1,26 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* dark: classes follow the site's own switch (.dark on <html>), not the visitor's computer setting */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Colours whose fill or border has to part ways with its text in the dark theme: white cards turn
+ * black while white text stays white. Tailwind reads these before the shared --color-* value.
+ */
+@theme {
+  --background-color-white: #fff;
+  --border-color-white: #fff;
+  --border-color-black: #000;
+  --background-color-rose-600: oklch(58.6% 0.253 17.585);
+  --background-color-rose-700: oklch(51.4% 0.222 16.935);
+  --background-color-emerald-600: oklch(59.6% 0.145 163.225);
+}
+
 @theme inline {
+  --color-page: var(--page);
+  --color-brand: var(--brand);
+  --color-raised: var(--raised);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -42,6 +61,7 @@
 }
 
 :root {
+  color-scheme: light;
   --font-geist-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", sans-serif;
   --font-geist-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", sans-serif;
   --font-serif-editorial: "Instrument Serif", "New York", Georgia, "Times New Roman", serif;
@@ -49,6 +69,9 @@
   --radius: 0.75rem;
 
   /* Authentic Notion & Apple Light Tokens */
+  --page: #fbfbfa;
+  --brand: #0071e3;
+  --raised: #ffffff; /* the selected pill inside a segmented control */
   --background: #ffffff;
   --foreground: #1d1d1f;
 
@@ -94,6 +117,96 @@
   --sidebar-ring: #0071e3;
 }
 
+/*
+ * Dark theme: a black page, near-black neutral surfaces, white text.
+ * The zinc scale and the tinted status colours are turned over here, so the same class names work in
+ * both themes. Charts paint their own pixels and take their colours from src/lib/theme.ts.
+ */
+.dark {
+  color-scheme: dark;
+
+  --page: #000000;
+  --brand: #2997ff;
+  --raised: #34343a;
+  --background: #000000;
+  --foreground: #f5f5f7;
+
+  --card: #0d0d0f;
+  --card-foreground: #f5f5f7;
+
+  --popover: #151518;
+  --popover-foreground: #f5f5f7;
+
+  --primary: #f5f5f7;
+  --primary-foreground: #0a0a0b;
+
+  --secondary: #1d1d20;
+  --secondary-foreground: #f5f5f7;
+
+  --muted: #1d1d20;
+  --muted-foreground: #9b9ba4;
+
+  --accent: #232327;
+  --accent-foreground: #f5f5f7;
+
+  --destructive: #f43f5e;
+
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #2997ff;
+
+  --sidebar: #0a0a0b;
+  --sidebar-foreground: #b9b9c0;
+  --sidebar-primary: #f5f5f7;
+  --sidebar-primary-foreground: #0a0a0b;
+  --sidebar-accent: rgba(255, 255, 255, 0.07);
+  --sidebar-accent-foreground: #f5f5f7;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --sidebar-ring: #2997ff;
+
+  --background-color-white: #0d0d0f;
+  --border-color-white: #303036;
+  --border-color-black: #ffffff;
+
+  --color-zinc-50: #151518;
+  --color-zinc-100: #1d1d20;
+  --color-zinc-200: #2b2b30;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #7d7d86;
+  --color-zinc-500: #9b9ba4;
+  --color-zinc-600: #b9b9c0;
+  --color-zinc-700: #d0d0d6;
+  --color-zinc-800: #e3e3e8;
+  --color-zinc-900: #f5f5f7;
+  --color-zinc-950: #ffffff;
+
+  --color-rose-50: #2a0d14;
+  --color-rose-200: #5c1f2e;
+  --color-rose-600: #fb7185;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+  --color-red-50: #2a0e0e;
+  --color-red-200: #5a2020;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-900: #fecaca;
+  --color-amber-50: #271a05;
+  --color-amber-200: #553b0c;
+  --color-amber-600: #fbbf24;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-emerald-50: #06221a;
+  --color-emerald-200: #0f4a38;
+  --color-emerald-300: #14694e;
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #6ee7b7;
+  --color-indigo-50: #14143a;
+  --color-indigo-200: #2e2e6e;
+  --color-indigo-700: #a5b4fc;
+  --color-sky-50: #071c2c;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/30;
@@ -104,7 +217,7 @@
     text-rendering: optimizeLegibility;
   }
   body {
-    @apply bg-[#fbfbfa] text-[#1d1d1f] selection:bg-[#0071e3]/15 selection:text-[#0071e3];
+    @apply bg-page text-foreground selection:bg-[#0071e3]/15 selection:text-brand dark:selection:bg-[#0071e3]/40;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
@@ -171,7 +284,8 @@
   transform: translateY(-1px);
 }
 
-.apple-clay-dark {
+.apple-clay-dark,
+.apple-clay-primary {
   background: linear-gradient(145deg, #323236 0%, #161618 100%);
   box-shadow:
     inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
@@ -181,7 +295,8 @@
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
 }
 
-.apple-clay-dark:hover {
+.apple-clay-dark:hover,
+.apple-clay-primary:hover {
   transform: translateY(-1px);
   box-shadow:
     inset 0 1.5px 2px rgba(255, 255, 255, 0.32),
@@ -260,6 +375,74 @@
   transform: translateY(-1.5px);
 }
 
+/* The same surfaces in the dark theme: edges are lit from above, since a shadow cannot show on black */
+.dark .glass-panel {
+  background: rgba(24, 24, 27, 0.8);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px -4px rgba(0, 0, 0, 0.7);
+}
+.dark .apple-glass-shell {
+  background: linear-gradient(145deg, rgba(26, 26, 30, 0.85) 0%, rgba(12, 12, 14, 0.72) 100%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 22px 50px -12px rgba(0, 0, 0, 0.8);
+}
+.dark .apple-glass-card {
+  background: linear-gradient(155deg, rgba(23, 23, 26, 0.94) 0%, rgba(12, 12, 14, 0.9) 100%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px -8px rgba(0, 0, 0, 0.7);
+}
+.dark .apple-glass-card:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 44px -14px rgba(41, 151, 255, 0.3);
+}
+.dark .apple-clay-surface,
+.dark .apple-clay-surface:hover {
+  background: linear-gradient(180deg, #2e2e33 0%, #212125 100%);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 16px -4px rgba(0, 0, 0, 0.6);
+}
+.dark .apple-clay-dark {
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 8px 18px -4px rgba(0, 0, 0, 0.7);
+}
+.dark .apple-clay-primary {
+  background: linear-gradient(145deg, #ffffff 0%, #d6d6dc 100%);
+  box-shadow: inset 0 1.5px 2px #ffffff, inset 0 -3px 6px rgba(0, 0, 0, 0.12), 0 10px 26px -8px rgba(255, 255, 255, 0.22);
+}
+.dark .glass-pill {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.dark .glass-pill:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+/* Statistics charts (Recharts) set their greys as SVG attributes, which these rules outrank */
+.dark .recharts-cartesian-axis-tick-value { fill: #9b9ba4; }
+.dark .recharts-cartesian-axis-line,
+.dark .recharts-cartesian-axis-tick-line { stroke: #55555d; }
+
+/* Next's built-in 404 page sets its own body colours, which would hide its text against ours */
+body {
+  color: var(--foreground) !important;
+}
+
+/* Switching theme: the new one opens as a circle from the button (src/lib/theme.ts) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 /* The home page's one grid: every section, hero included, shares these left and right edges */
 @utility home-grid {
   width: min(100% - 2 * clamp(16px, 6% - 8px, 120px), 1680px);
@@ -299,6 +482,7 @@
   .apple-glass-card,
   .apple-clay-surface,
   .apple-clay-dark,
+  .apple-clay-primary,
   .apple-card {
     transition: none !important;
     transform: none !important;
@@ -319,4 +503,10 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.24);
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
 }

@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   reactStrictMode: false,
+  // Development only: keep the Next.js badge off the theme switch in the sidebar footer
+  devIndicators: { position: "bottom-right" },
   async rewrites() {
     const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
     if (!backendUrl) return [];

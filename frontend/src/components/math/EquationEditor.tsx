@@ -289,7 +289,7 @@ export function EquationEditor({
                     type="button"
                     title={item.title ?? item.label}
                     onClick={() => insertAtCursor(item.insert, item.cursorOffset ?? 0)}
-                    className="min-w-9 h-9 px-2 rounded-md border bg-background hover:bg-accent hover:border-primary/40 transition-colors font-mono text-sm flex items-center justify-center"
+                    className="min-w-9 h-9 px-2 rounded-md border bg-raised hover:bg-accent hover:border-primary/40 transition-colors font-mono text-sm flex items-center justify-center"
                   >
                     {item.label}
                   </button>

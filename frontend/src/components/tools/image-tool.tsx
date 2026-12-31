@@ -506,7 +506,7 @@ export function ImageToEquationTool() {
             )}
           >
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-700 group-hover:scale-105 transition-transform border border-zinc-200">
-              {loading ? <Scan className="h-6 w-6 animate-pulse text-[#0071e3]" /> : <Upload className="h-6 w-6" />}
+              {loading ? <Scan className="h-6 w-6 animate-pulse text-brand" /> : <Upload className="h-6 w-6" />}
             </div>
             <div>
               <p className="font-semibold text-sm text-zinc-900">
@@ -568,7 +568,7 @@ export function ImageToEquationTool() {
               {loading && (
                 <div className="absolute inset-0 bg-white/60 backdrop-blur-xs flex flex-col justify-end p-4">
                   <div className="mx-auto flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-1.5 shadow-sm">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0071e3]" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-brand" />
                     <span className="text-xs font-medium text-zinc-800">
                       {SCAN_STAGES[scanStageIndex]}
                     </span>
@@ -607,7 +607,7 @@ export function ImageToEquationTool() {
                   <Button
                     onClick={solveAllQueue}
                     disabled={isSolvingAll || solvedCount === queue.length}
-                    className="gap-1.5 rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-white h-8 px-3.5"
+                    className="gap-1.5 rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 text-primary-foreground h-8 px-3.5"
                   >
                     {isSolvingAll ? (
                       <>
@@ -648,7 +648,7 @@ export function ImageToEquationTool() {
                               className={cn(
                                 "px-2.5 py-0.5 rounded-full text-[11px] capitalize font-medium transition-all",
                                 item.type === t
-                                  ? "bg-zinc-900 text-white shadow-2xs"
+                                  ? "bg-zinc-900 text-primary-foreground shadow-2xs"
                                   : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/70"
                               )}
                             >
@@ -729,7 +729,7 @@ export function ImageToEquationTool() {
                         size="sm"
                         onClick={() => solveSingle(item.id)}
                         disabled={currentlySolvingId === item.id}
-                        className="gap-1.5 text-xs font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white h-8"
+                        className="gap-1.5 text-xs font-medium rounded-xl bg-zinc-900 hover:bg-zinc-800 text-primary-foreground h-8"
                       >
                         {currentlySolvingId === item.id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />

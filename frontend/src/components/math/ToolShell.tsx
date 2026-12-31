@@ -78,7 +78,7 @@ export function ToolShell({
       {children}
 
       {/* Input + Result Grid */}
-      <div className="grid gap-6 lg:grid-cols-2 items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
         <section
           aria-label="Input Configuration"
           className="rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.03),0_6px_20px_rgba(0,0,0,0.02)] transition-all"
@@ -135,13 +135,13 @@ export function SolveButton({
       onClick={onClick}
       disabled={loading}
       className={cn(
-        "rounded-xl font-medium bg-zinc-900 text-white hover:bg-zinc-800 shadow-xs px-5 h-10 transition-all",
+        "rounded-xl font-medium bg-zinc-900 text-primary-foreground hover:bg-zinc-800 shadow-xs px-5 h-10 transition-all",
         className
       )}
     >
       {loading ? (
         <span className="flex items-center gap-2">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
           Computing…
         </span>
       ) : (

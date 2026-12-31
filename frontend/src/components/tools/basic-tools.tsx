@@ -155,7 +155,7 @@ export function SequencesTool() {
       inputPanel={
         <div className="space-y-4">
           <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className="grid h-auto w-full grid-cols-2">
               <TabsTrigger value="detect">Detect pattern</TabsTrigger>
               <TabsTrigger value="term">nth term</TabsTrigger>
               <TabsTrigger value="sum">Series sum</TabsTrigger>

@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { motion, useMotionValue, useScroll, useSpring, useTransform } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion, useMotionValue, useScroll, useSpring, useTransform } from "framer-motion";
 import {
   Sigma, Search, Home, ArrowRight,
   Equal, Shuffle, Layers, TrendingUp, SquareStack, MoveRight, GitBranch, Infinity as InfinityIcon,
   ListOrdered, Grid3x3, SquareDashed, Waves, Compass, Triangle, Shapes, BarChart3, Dice5,
-  LineChart, Mountain, Calculator, ScanLine, Github, Brain, ChevronRight, ChevronDown,
-  PanelLeft, PanelLeftClose, X, FlaskConical, Clock, Sparkles, Cpu, Box, FileSpreadsheet, Activity
+  LineChart, Mountain, Calculator, ScanLine, Github, Brain, ChevronRight,
+  PanelLeft, PanelLeftClose, X, FlaskConical, Sparkles, Cpu, Box, FileSpreadsheet, Activity
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ThemeSegment, ThemeToggle } from "@/components/ui/theme-switch";
 import { useMathLab } from "@/lib/store";
-import { CATEGORIES, EXAMPLES, TOOLS, searchTools, toolsByCategory, getTool, type Category } from "@/lib/tools";
+import { CATEGORIES, EXAMPLES, TOOLS, searchTools, toolsByCategory, getTool, type Category, type CategoryId } from "@/lib/tools";
 import {
   CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from "@/components/ui/command";
@@ -33,8 +34,8 @@ function MathOMLWordmark({ size = "nav" }: { size?: "hero" | "nav" }) {
   if (size === "hero") {
     return (
       <span className="brand-wordmark inline-flex items-baseline leading-none tracking-[-0.045em] select-none">
-        <span className="font-extrabold text-[#1d1d1f]">Math</span>
-        <span className="font-editorial italic font-normal text-[1.1em] bg-gradient-to-br from-[#0071e3] via-[#2563eb] to-[#4f46e5] bg-clip-text text-transparent pl-0.5 pr-1">
+        <span className="font-extrabold text-foreground">Math</span>
+        <span className="font-editorial italic font-normal text-[1.1em] bg-gradient-to-br from-[#0071e3] via-[#2563eb] to-[#4f46e5] dark:from-[#2997ff] dark:via-[#4f8dff] dark:to-[#8480ff] bg-clip-text text-transparent pl-0.5 pr-1">
           OML
         </span>
       </span>
@@ -42,13 +43,42 @@ function MathOMLWordmark({ size = "nav" }: { size?: "hero" | "nav" }) {
   }
   return (
     <span className="brand-wordmark inline-flex items-baseline text-[14.5px] leading-none tracking-[-0.03em] select-none">
-      <span className="font-bold text-[#1d1d1f]">Math</span>
-      <span className="font-editorial italic font-normal text-[1.08em] text-[#0071e3] pl-[1px] pr-0.5">
+      <span className="font-bold text-foreground">Math</span>
+      <span className="font-editorial italic font-normal text-[1.08em] text-brand pl-[1px] pr-0.5">
         OML
       </span>
     </span>
   );
 }
+
+/** The brand tile. Sized in em, so tile and mark keep their proportions at every size. */
+function LogoMark({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "apple-clay-dark flex h-[1.2em] w-[1.2em] shrink-0 items-center justify-center rounded-[0.4em] text-white",
+        className
+      )}
+    >
+      <svg viewBox="0 0 64 64" className="h-[0.7em] w-[0.7em]" fill="none">
+        <path
+          d="M45 16H19C18 16 17.5 17.1 18.2 17.9L32 32L18.2 46.1C17.5 46.9 18 48 19 48H45V41.5H29L38.8 32L29 22.5H45V16Z"
+          fill="white"
+        />
+        <path
+          d="M29 41.5H45V48H19C18 48 17.5 46.9 18.2 46.1L29 35.2V41.5Z"
+          fill="#38bdf8"
+        />
+        <circle cx="43.5" cy="32" r="3.2" fill="#0071e3" />
+      </svg>
+    </span>
+  );
+}
+
+const never = () => () => {};
+/** The shortcut key as printed on the visitor's keyboard. The server cannot know, so it assumes Ctrl. */
+const useModKey = () =>
+  useSyncExternalStore(never, () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl "), () => "Ctrl ");
 
 /* ------------------------------------------------------------------ */
 /* Icon Mapping                                                        */
@@ -184,6 +214,76 @@ function SearchPalette() {
 /* Workspace Sidebar                                                  */
 /* ------------------------------------------------------------------ */
 
+/** Colour and mark of each tool category. The marks are drawn in the same stroke style as the icons beside them. */
+const CATEGORY_LOOK: Record<CategoryId, { tile: string; mark: string }> = {
+  "data-ml": {
+    tile: "from-[#389eff] to-[#0066cc]",
+    mark: "M4 4v13a3 3 0 0 0 3 3h13M9 15h.01M12 10.5h.01M15.5 13.5h.01M19 7h.01", // scatter plot
+  },
+  graphing: {
+    tile: "from-[#34d399] to-[#059669]",
+    mark: "M3 12c2-8.5 6-8.5 9 0s7 8.5 9 0", // sine wave
+  },
+  calculus: {
+    tile: "from-[#fbbf24] to-[#d97706]",
+    mark: "M17 6c-.4-2-3.7-3-4.5.5L10.7 17.5C9.9 21 6.8 20 6.5 18", // integral sign
+  },
+  algebra: {
+    tile: "from-[#fb7185] to-[#e11d48]",
+    mark: "M8 4H5v16h3M16 4h3v16h-3M10.3 9.5h.01M13.7 9.5h.01M10.3 14.5h.01M13.7 14.5h.01", // matrix
+  },
+  stats: {
+    tile: "from-[#7c7af8] to-[#4f46e5]",
+    mark: "M3 19c5.5 0 5-13.5 9-13.5S15.5 19 21 19", // bell curve
+  },
+};
+
+/** One link in the sidebar. The highlight behind the active one slides between rows that share a pill id. */
+function SidebarRow({
+  icon,
+  label,
+  active = false,
+  pill,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active?: boolean;
+  pill?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "group relative flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
+        active
+          ? "font-semibold text-sidebar-accent-foreground"
+          : "font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      )}
+    >
+      {active && (
+        <motion.span
+          layoutId={pill}
+          transition={{ type: "spring", stiffness: 480, damping: 38 }}
+          className="absolute inset-0 rounded-lg border border-black/[0.05] bg-raised shadow-[0_1px_2px_rgba(15,23,42,0.07),0_5px_12px_-5px_rgba(15,23,42,0.14)] dark:bg-zinc-200/90"
+        />
+      )}
+      <span
+        className={cn(
+          "relative shrink-0 transition-colors",
+          active ? "text-brand" : "text-zinc-400 group-hover:text-zinc-600"
+        )}
+      >
+        {icon}
+      </span>
+      <span className="relative truncate">{label}</span>
+    </button>
+  );
+}
+
 function WorkspaceSidebar({
   open,
   onCloseMobile,
@@ -194,6 +294,8 @@ function WorkspaceSidebar({
   onToggleDesktop: () => void;
 }) {
   const { view, goHome, openTool, setSearchOpen, history } = useMathLab();
+  const mod = useModKey();
+  const pill = useId(); // the desktop and phone sidebars must not share one highlight
   const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({
     "data-ml": true,
     graphing: true,
@@ -210,6 +312,12 @@ function WorkspaceSidebar({
     }
   }, [view]);
 
+  /** The last few tools, each once, without the one that is open now. */
+  const recent = useMemo(() => {
+    const ids = [...new Set(history.map((h) => h.toolId))].filter((id) => id !== view);
+    return ids.flatMap((id) => getTool(id) ?? []).slice(0, 4);
+  }, [history, view]);
+
   const toggleCat = (id: string) => {
     setExpandedCats((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -220,147 +328,164 @@ function WorkspaceSidebar({
     onCloseMobile();
   };
 
+  const iconButton =
+    "h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/60";
+  const sectionLabel = "px-2.5 pb-1.5 text-[11px] font-semibold text-zinc-500";
+
   return (
     <aside
+      inert={!open}
       className={cn(
-        "flex flex-col h-full bg-[#f7f7f5] border-r border-black/[0.06] text-[#37352f] select-none transition-all duration-200 ease-out",
-        open ? "w-64" : "w-0 overflow-hidden border-r-0"
+        "h-full overflow-hidden border-sidebar-border bg-sidebar text-sidebar-foreground select-none transition-[width] duration-200 ease-out",
+        open ? "w-[280px] border-r" : "w-0"
       )}
     >
-      {/* Workspace Header */}
-      <div className="h-12 px-3.5 flex items-center justify-between border-b border-black/[0.05] shrink-0">
-        <button
-          onClick={() => navigate("home")}
-          className="flex items-center gap-2 hover:bg-black/[0.04] rounded-lg px-2 py-1 transition-colors"
-        >
-          <span className="apple-clay-dark flex h-6 w-6 items-center justify-center rounded-md text-white">
-            <Sigma className="h-3.5 w-3.5" />
-          </span>
-          <MathOMLWordmark size="nav" />
-        </button>
-
-        <button
-          onClick={onToggleDesktop}
-          className="hidden lg:flex h-7 w-7 items-center justify-center rounded-md text-[#37352f]/60 hover:text-[#1d1d1f] hover:bg-black/[0.05] transition-colors"
-          title="Collapse sidebar (⌘\)"
-        >
-          <PanelLeftClose className="h-4 w-4" />
-        </button>
-
-        <button
-          onClick={onCloseMobile}
-          className="lg:hidden flex h-7 w-7 items-center justify-center rounded-md text-[#37352f]/60 hover:text-[#1d1d1f] hover:bg-black/[0.05]"
-          aria-label="Close sidebar"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Quick Search */}
-      <div className="p-2.5 shrink-0">
-        <button
-          onClick={() => setSearchOpen(true)}
-          className="w-full flex items-center gap-2 rounded-lg bg-white/80 hover:bg-white border border-black/[0.07] px-2.5 py-1.5 text-xs text-[#37352f]/70 hover:text-[#1d1d1f] shadow-2xs transition-all"
-        >
-          <Search className="h-3.5 w-3.5 text-[#37352f]/50 shrink-0" />
-          <span className="truncate font-medium">Search</span>
-          <kbd className="ml-auto font-mono text-[10px] text-[#37352f]/40 bg-black/[0.04] px-1.5 py-0.5 rounded">
-            ⌘K
-          </kbd>
-        </button>
-      </div>
-
-      {/* Scrollable Navigation Tree */}
-      <div className="flex-1 overflow-y-auto px-2 pb-6 space-y-4">
-        <button
-          onClick={() => navigate("home")}
-          className={cn(
-            "w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors text-left",
-            view === "home"
-              ? "bg-black/[0.07] text-[#1d1d1f] font-semibold"
-              : "text-[#37352f]/80 hover:bg-black/[0.04] font-medium"
-          )}
-        >
-          <Home className={cn("h-4 w-4 shrink-0", view === "home" ? "text-[#0071e3]" : "text-[#37352f]/55")} />
-          <span>Overview</span>
-        </button>
-
-        <div className="space-y-1">
-          <div className="px-2.5 py-0.5 text-[11px] font-medium text-[#37352f]/50">
-            Categories
-          </div>
-          {CATEGORIES.map((cat) => {
-            const tools = toolsByCategory(cat.id);
-            const isExpanded = !!expandedCats[cat.id];
-            const hasActiveChild = tools.some((t) => t.id === view);
-
-            return (
-              <div key={cat.id}>
-                <button
-                  onClick={() => toggleCat(cat.id)}
-                  className={cn(
-                    "w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[13px] transition-colors text-left",
-                    hasActiveChild ? "text-[#1d1d1f] font-semibold" : "text-[#37352f]/80 hover:bg-black/[0.04] font-medium"
-                  )}
-                >
-                  {isExpanded ? (
-                    <ChevronDown className="h-3.5 w-3.5 text-[#37352f]/40 shrink-0" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5 text-[#37352f]/40 shrink-0" />
-                  )}
-                  <CatIcon name={cat.icon} className="h-3.5 w-3.5 text-[#37352f]/55 shrink-0 mr-0.5" />
-                  <span className="truncate">{cat.name}</span>
-                </button>
-
-                {isExpanded && (
-                  <div className="pl-5 mt-0.5 space-y-0.5">
-                    {tools.map((t) => {
-                      const active = view === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          onClick={() => navigate(t.id)}
-                          className={cn(
-                            "w-full flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs transition-colors text-left truncate",
-                            active
-                              ? "bg-black/[0.07] text-[#1d1d1f] font-semibold"
-                              : "text-[#37352f]/75 hover:bg-black/[0.04]"
-                          )}
-                        >
-                          <CatIcon name={t.icon} className={cn("h-3 w-3 shrink-0", active ? "text-[#0071e3]" : "text-[#37352f]/45")} />
-                          <span className="truncate">{t.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+      {/* Fixed width inside, so nothing reflows while the sidebar slides open */}
+      <div className="flex h-full w-[279px] flex-col">
+        {/* Workspace Header */}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-black/[0.06] pl-3 pr-2.5">
+          <button
+            type="button"
+            onClick={() => navigate("home")}
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <LogoMark className="text-[21px]" />
+            <MathOMLWordmark size="nav" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleDesktop}
+            className={cn("hidden lg:flex", iconButton)}
+            aria-label="Collapse sidebar"
+            title={`Collapse sidebar (${mod}\\)`}
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={onCloseMobile} className={cn("flex lg:hidden", iconButton)} aria-label="Close sidebar">
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* Recent History */}
-        {history.length > 0 && (
-          <div className="space-y-0.5 pt-2 border-t border-black/[0.05]">
-            <div className="px-2.5 py-1 text-[11px] font-medium text-[#37352f]/50 flex items-center gap-1.5">
-              <Clock className="h-3 w-3" /> Recent
-            </div>
-            {history.slice(0, 4).map((h, i) => {
-              const t = getTool(h.toolId);
-              if (!t) return null;
-              return (
-                <button
-                  key={`${h.toolId}-${i}`}
-                  onClick={() => navigate(h.toolId)}
-                  className="w-full flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs text-[#37352f]/70 hover:bg-black/[0.04] truncate text-left"
-                >
-                  <CatIcon name={t.icon} className="h-3 w-3 text-[#37352f]/50 shrink-0" />
-                  <span className="truncate">{t.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* Quick Search */}
+        <div className="shrink-0 px-3 pb-2 pt-3">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-[10px] border border-black/[0.04] bg-sidebar-accent pl-2.5 pr-1.5 text-[13px] text-zinc-600 outline-none dark:text-zinc-500 transition-colors hover:border-black/[0.14] hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Search tools</span>
+            <kbd className="ml-auto hidden rounded-md border border-black/[0.06] bg-raised px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-zinc-500 dark:text-zinc-600 lg:block">
+              {mod}K
+            </kbd>
+          </button>
+        </div>
+
+        <MotionConfig reducedMotion="user">
+          <motion.nav layoutScroll aria-label="Tools" className="min-h-0 flex-1 overflow-y-auto px-3 pb-5 pt-1">
+            <SidebarRow
+              icon={<Home className="h-4 w-4" />}
+              label="Overview"
+              active={view === "home"}
+              pill={pill}
+              onClick={() => navigate("home")}
+            />
+
+            <h2 className={cn(sectionLabel, "mt-5")}>Tools</h2>
+            <ul className="space-y-0.5">
+              {CATEGORIES.map((cat) => {
+                const tools = toolsByCategory(cat.id);
+                const isExpanded = !!expandedCats[cat.id];
+                const hasActiveChild = tools.some((t) => t.id === view);
+                const look = CATEGORY_LOOK[cat.id];
+
+                return (
+                  <li key={cat.id}>
+                    <button
+                      type="button"
+                      onClick={() => toggleCat(cat.id)}
+                      aria-expanded={isExpanded}
+                      className="group flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-[13px] font-semibold text-sidebar-accent-foreground outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+                    >
+                      <span
+                        className={cn(
+                          "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[7px] bg-gradient-to-b text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),inset_0_-1px_2px_rgba(0,0,0,0.16),0_1px_2px_rgba(15,23,42,0.22)]",
+                          look.tile
+                        )}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                          className="h-[14px] w-[14px]"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d={look.mark} />
+                        </svg>
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{cat.name}</span>
+                      {/* A closed section still shows that the open tool is inside it */}
+                      {hasActiveChild && !isExpanded && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
+                      <ChevronRight
+                        className={cn(
+                          "h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-200 group-hover:text-zinc-600",
+                          isExpanded && "rotate-90"
+                        )}
+                      />
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {isExpanded && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.22, ease: APPLE_EASE }}
+                          className="overflow-hidden"
+                        >
+                          {/* Guide line runs down from the centre of the category's icon */}
+                          <div className="my-1 ml-[18.5px] space-y-px border-l border-black/[0.09] pb-px pl-2.5 pr-0.5 pt-px">
+                            {tools.map((t) => (
+                              <SidebarRow
+                                key={t.id}
+                                icon={<CatIcon name={t.icon} className="h-3.5 w-3.5" />}
+                                label={t.name}
+                                active={view === t.id}
+                                pill={pill}
+                                onClick={() => navigate(t.id)}
+                              />
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {recent.length > 0 && (
+              <>
+                <h2 className={cn(sectionLabel, "mt-5")}>Recent</h2>
+                {recent.map((t) => (
+                  <SidebarRow
+                    key={t.id}
+                    icon={<CatIcon name={t.icon} className="h-3.5 w-3.5" />}
+                    label={t.name}
+                    onClick={() => navigate(t.id)}
+                  />
+                ))}
+              </>
+            )}
+          </motion.nav>
+        </MotionConfig>
+
+        <div className="shrink-0 border-t border-black/[0.06] p-3">
+          <ThemeSegment />
+        </div>
       </div>
     </aside>
   );
@@ -380,6 +505,7 @@ function TopBar({
   onOpenMobileSidebar: () => void;
 }) {
   const { view, goHome, setSearchOpen } = useMathLab();
+  const mod = useModKey();
   const activeTool = view !== "home" ? getTool(view) : undefined;
   const activeCategory = activeTool ? CATEGORIES.find((c) => c.id === activeTool.category) : undefined;
   const { scrollYProgress } = useScroll();
@@ -393,7 +519,7 @@ function TopBar({
           <button
             onClick={onToggleSidebar}
             className="hidden lg:flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/90 border border-black/[0.06] bg-white/70 shadow-2xs transition-all text-xs font-medium"
-            title="Open workspace sidebar (⌘\)"
+            title={`Open workspace sidebar (${mod}\\)`}
           >
             <PanelLeft className="h-3.5 w-3.5" />
             <span className="hidden xl:inline text-[11px] font-normal text-zinc-400">Sidebar</span>
@@ -413,13 +539,18 @@ function TopBar({
         <div className="flex items-center gap-1.5 text-xs text-zinc-500 truncate">
           <button
             onClick={goHome}
-            className="hover:bg-black/[0.05] px-2 py-1 rounded-lg transition-colors inline-flex items-center"
+            className={cn(
+              "hover:bg-black/[0.05] dark:hover:bg-zinc-100 px-2 py-1 rounded-lg transition-colors inline-flex items-center",
+              sidebarOpen && "lg:hidden"
+            )}
           >
             <MathOMLWordmark size="nav" />
           </button>
+          {/* The open sidebar shows the logo already, so the bar names the page instead of repeating it */}
+          {sidebarOpen && !activeTool && <span className="hidden px-1 font-semibold text-zinc-900 lg:inline">Overview</span>}
           {activeCategory && (
             <>
-              <ChevronRight className="h-3.5 w-3.5 text-zinc-300 shrink-0" />
+              <ChevronRight className={cn("hidden h-3.5 w-3.5 text-zinc-300 shrink-0 sm:block", sidebarOpen && "lg:hidden")} />
               <span className="truncate hidden sm:inline text-zinc-500">{activeCategory.name}</span>
             </>
           )}
@@ -440,8 +571,10 @@ function TopBar({
         >
           <Search className="h-3 w-3" />
           <span>Search</span>
-          <kbd className="font-mono text-[10px] text-zinc-400">⌘K</kbd>
+          <kbd className="font-sans text-[10.5px] text-zinc-400 dark:text-zinc-500">{mod}K</kbd>
         </button>
+
+        <ThemeToggle />
 
         <a
           href="https://github.com/ayushshaury/MathOML-Lab"
@@ -552,7 +685,7 @@ function HeroPlayground({ onOpenTool }: { onOpenTool: (id: string) => void }) {
           onClick={() => onOpenTool(
             tab === "3d" ? "graph-3d" : tab === "2d" ? "graph-2d" : tab === "solver" ? "equation-solver" : "calculator"
           )}
-          className="text-xs gap-1 font-medium text-[#0071e3] hover:text-[#0077ed] hover:bg-sky-50/70 rounded-full h-7 px-2.5"
+          className="text-xs gap-1 font-medium text-brand hover:text-[#0077ed] dark:hover:text-brand hover:bg-sky-50/70 rounded-full h-7 px-2.5"
         >
           Open <ArrowRight className="h-3 w-3" />
         </Button>
@@ -576,7 +709,7 @@ function HeroPlayground({ onOpenTool }: { onOpenTool: (id: string) => void }) {
                   className={cn(
                     "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all shrink-0",
                     expr3d === p.expr
-                      ? "apple-clay-dark text-white"
+                      ? "apple-clay-primary text-primary-foreground"
                       : "glass-pill text-zinc-700"
                   )}
                 >
@@ -613,7 +746,7 @@ function HeroPlayground({ onOpenTool }: { onOpenTool: (id: string) => void }) {
                   className={cn(
                     "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-all shrink-0",
                     expr2d === p.expr
-                      ? "apple-clay-dark text-white"
+                      ? "apple-clay-primary text-primary-foreground"
                       : "glass-pill text-zinc-700"
                   )}
                 >
@@ -648,7 +781,7 @@ function HeroPlayground({ onOpenTool }: { onOpenTool: (id: string) => void }) {
                 className={cn(
                   "rounded-full px-2.5 py-0.5 text-[11px] font-mono transition-all",
                   problemType === p.type
-                    ? "apple-clay-dark text-white"
+                    ? "apple-clay-primary text-primary-foreground"
                     : "glass-pill text-zinc-700"
                 )}
               >
@@ -729,20 +862,20 @@ function HeroSearch({ onSearch }: { onSearch: (q: string) => void }) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="Search EDA, machine learning, calculus, matrices, or OCR..."
-          className="border-0 shadow-none focus-visible:ring-0 h-8 text-xs sm:text-sm bg-transparent placeholder:text-zinc-400 text-zinc-900 px-1 text-ellipsis"
+          className="border-0 shadow-none focus-visible:ring-0 h-8 text-xs sm:text-sm bg-transparent dark:bg-transparent placeholder:text-zinc-400 text-zinc-900 px-1 text-ellipsis"
           aria-label="Search workspace"
         />
         <Button
           type="submit"
           size="sm"
-          className="apple-clay-dark shrink-0 gap-1 rounded-xl font-medium text-white h-7.5 px-3 text-xs border-0"
+          className="apple-clay-primary shrink-0 gap-1 rounded-xl font-medium text-primary-foreground h-7.5 px-3 text-xs border-0"
         >
           Go <ArrowRight className="h-3 w-3" />
         </Button>
       </form>
 
       {value && (
-        <div style={{ background: "#ffffff" }} className="apple-glass-card absolute z-30 mt-2 w-full rounded-2xl overflow-hidden text-left shadow-xl">
+        <div style={{ background: "var(--popover)" }} className="apple-glass-card absolute z-30 mt-2 w-full rounded-2xl overflow-hidden text-left shadow-xl">
           {results.length === 0 ? (
             <p className="p-3.5 text-xs text-zinc-500">
               Press Enter to evaluate in Equation Solver.
@@ -753,7 +886,7 @@ function HeroSearch({ onSearch }: { onSearch: (q: string) => void }) {
               return (
                 <button
                   key={t.id}
-                  className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-black/[0.04] transition-colors border-b border-black/[0.05] last:border-0"
+                  className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left hover:bg-black/[0.04] dark:hover:bg-zinc-200/60 transition-colors border-b border-black/[0.05] last:border-0"
                   onClick={() => onSearch(t.id)}
                 >
                   <div className="apple-clay-surface flex h-7 w-7 items-center justify-center rounded-lg text-zinc-700 shrink-0">
@@ -801,7 +934,7 @@ function ToolCard({
     >
       <div className="space-y-2.5 w-full">
         <div className="flex items-center justify-between gap-2">
-          <span className="apple-clay-surface flex h-9 w-9 items-center justify-center rounded-xl text-zinc-700 group-hover:text-[#0071e3] transition-colors shrink-0">
+          <span className="apple-clay-surface flex h-9 w-9 items-center justify-center rounded-xl text-zinc-700 group-hover:text-brand transition-colors shrink-0">
             <CatIcon name={tool.icon} className="h-4 w-4" />
           </span>
           {showCategoryBadge ? (
@@ -824,7 +957,7 @@ function ToolCard({
           <code className="text-[11px] font-mono text-zinc-600 bg-white/80 border border-black/[0.06] rounded-lg px-2 py-0.5 truncate max-w-[200px]">
             {exampleText}
           </code>
-          <span className="text-[11px] font-medium text-zinc-400 group-hover:text-[#0071e3] transition-colors shrink-0">
+          <span className="text-[11px] font-medium text-zinc-400 group-hover:text-brand transition-colors shrink-0">
             Open
           </span>
         </div>
@@ -1026,7 +1159,7 @@ function SpatialLogoShowcase({ onOpenTool }: { onOpenTool: (id: string) => void 
                 style={{ background: "linear-gradient(135deg, #0071e3 0%, #4f46e5 100%)" }}
               />
               <div
-                className="relative flex h-16 w-16 sm:h-18 sm:w-18 items-center justify-center rounded-[22px] shadow-2xl border border-white/25"
+                className="relative flex h-16 w-16 sm:h-18 sm:w-18 items-center justify-center rounded-[22px] shadow-2xl border border-[#fff]/25"
                 style={{
                   background: "linear-gradient(145deg, #2c2c2e 0%, #18181b 55%, #09090b 100%)",
                   boxShadow:
@@ -1048,12 +1181,12 @@ function SpatialLogoShowcase({ onOpenTool }: { onOpenTool: (id: string) => void 
             </div>
 
             <div className="space-y-0.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0071e3]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand">
                 Spatial Computing Suite
               </p>
               <h2 className="brand-wordmark text-lg sm:text-xl font-bold tracking-[-0.025em] text-zinc-900">
                 Six Engines.{" "}
-                <span className="font-editorial italic font-normal text-[1.15em] text-[#0071e3]">
+                <span className="font-editorial italic font-normal text-[1.15em] text-brand">
                   One Studio.
                 </span>
               </h2>
@@ -1084,7 +1217,7 @@ function SpatialLogoShowcase({ onOpenTool }: { onOpenTool: (id: string) => void 
                 }}
                 whileTap={{ scale: 0.96 }}
                 style={{ transform: `translateZ(${item.zDepth}px)`, transformStyle: "preserve-3d" }}
-                className="group relative flex flex-col items-center gap-2.5 rounded-3xl bg-white/65 hover:bg-white/90 backdrop-blur-xl border border-white/85 p-3.5 shadow-[0_14px_30px_-12px_rgba(15,23,42,0.14)] hover:shadow-[0_22px_40px_-12px_rgba(0,113,227,0.22)] transition-colors cursor-pointer"
+                className="group relative flex flex-col items-center gap-2.5 rounded-3xl bg-white/65 hover:bg-white/90 dark:bg-zinc-50/70 dark:hover:bg-zinc-100 backdrop-blur-xl border border-white/85 p-3.5 shadow-[0_14px_30px_-12px_rgba(15,23,42,0.14)] hover:shadow-[0_22px_40px_-12px_rgba(0,113,227,0.22)] transition-colors cursor-pointer"
               >
                 {/* 3D Squircle App Logo */}
                 <div className="relative">
@@ -1106,7 +1239,7 @@ function SpatialLogoShowcase({ onOpenTool }: { onOpenTool: (id: string) => void 
 
                 {/* Minimal Label */}
                 <div className="text-center">
-                  <p className="text-xs font-semibold text-zinc-900 group-hover:text-[#0071e3] transition-colors leading-tight">
+                  <p className="text-xs font-semibold text-zinc-900 group-hover:text-brand transition-colors leading-tight">
                     {item.label}
                   </p>
                   <p className="text-[10px] text-zinc-400 mt-0.5 leading-tight">
@@ -1152,22 +1285,7 @@ function HomeView() {
         <HomeHero
           onOpenTool={(id) => openTool(id)}
           wordmark={<MathOMLWordmark size="hero" />}
-          mark={
-            /* Sized in em from the wordmark, so the logo keeps its proportions at every size */
-            <div className="apple-clay-dark flex h-[1.2em] w-[1.2em] items-center justify-center rounded-[0.4em] text-white shrink-0">
-                <svg viewBox="0 0 64 64" className="h-[0.7em] w-[0.7em]" fill="none">
-                  <path
-                    d="M45 16H19C18 16 17.5 17.1 18.2 17.9L32 32L18.2 46.1C17.5 46.9 18 48 19 48H45V41.5H29L38.8 32L29 22.5H45V16Z"
-                    fill="white"
-                  />
-                  <path
-                    d="M29 41.5H45V48H19C18 48 17.5 46.9 18.2 46.1L29 35.2V41.5Z"
-                    fill="#38bdf8"
-                  />
-                  <circle cx="43.5" cy="32" r="3.2" fill="#0071e3" />
-                </svg>
-            </div>
-          }
+          mark={<LogoMark />}
         />
       </div>
 
@@ -1187,7 +1305,7 @@ function HomeView() {
           <div className="space-y-3">
             <h2 className="brand-wordmark text-[28px] sm:text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-zinc-900">
               Try it{" "}
-              <span className="font-editorial italic font-normal text-[1.14em] text-[#0071e3]">
+              <span className="font-editorial italic font-normal text-[1.14em] text-brand">
                 right here
               </span>
             </h2>
@@ -1250,7 +1368,7 @@ function HomeView() {
           <div>
             <h2 className="brand-wordmark text-xl font-bold tracking-[-0.025em] text-zinc-900">
               Featured{" "}
-              <span className="font-editorial italic font-normal text-[1.12em] text-[#0071e3]">
+              <span className="font-editorial italic font-normal text-[1.12em] text-brand">
                 Workspaces
               </span>
             </h2>
@@ -1321,13 +1439,13 @@ function HomeView() {
                       width="18"
                       height={h}
                       rx="4"
-                      className={i >= 2 && i <= 4 ? "fill-[#0071e3]/85" : "fill-[#0071e3]/25"}
+                      className={i >= 2 && i <= 4 ? "fill-brand/85" : "fill-brand/25"}
                     />
                   ))}
                   <path
                     d="M 10 44 C 45 28, 78 6, 106 8 C 145 12, 185 48, 220 42 C 255 36, 285 22, 310 46"
                     fill="none"
-                    stroke="#1d1d1f"
+                    stroke="var(--foreground)"
                     strokeWidth="1.75"
                     strokeLinecap="round"
                   />
@@ -1394,11 +1512,11 @@ function HomeView() {
                   </div>
                 </div>
                 <svg viewBox="0 0 320 58" className="w-full h-14 overflow-visible" aria-hidden="true">
-                  <line x1="16" y1="50" x2="304" y2="8" stroke="#1d1d1f" strokeWidth="1.75" strokeDasharray="4 3" />
+                  <line x1="16" y1="50" x2="304" y2="8" stroke="var(--foreground)" strokeWidth="1.75" strokeDasharray="4 3" />
                   {[
                     [34, 24], [58, 16], [84, 20], [108, 12], [138, 18], [164, 10],
                   ].map(([cx, cy], idx) => (
-                    <circle key={`a-${idx}`} cx={cx} cy={cy} r="4.2" className="fill-[#0071e3]" />
+                    <circle key={`a-${idx}`} cx={cx} cy={cy} r="4.2" className="fill-brand" />
                   ))}
                   {[
                     [174, 42], [202, 48], [228, 36], [254, 44], [280, 32], [296, 46],
@@ -1467,7 +1585,7 @@ function HomeView() {
                     e.stopPropagation();
                     openTool("graph-2d");
                   }}
-                  className="text-xs font-medium text-[#0071e3] hover:underline"
+                  className="text-xs font-medium text-brand hover:underline"
                 >
                   Open 2D Grapher
                 </button>
@@ -1568,7 +1686,7 @@ function HomeView() {
                     e.stopPropagation();
                     openTool("eigen");
                   }}
-                  className="text-xs font-medium text-[#0071e3] hover:underline"
+                  className="text-xs font-medium text-brand hover:underline"
                 >
                   Open Matrices
                 </button>
@@ -1592,7 +1710,7 @@ function HomeView() {
           <div className="flex items-center gap-2.5">
             <h2 className="brand-wordmark text-xl font-bold tracking-[-0.025em] text-zinc-900">
               All{" "}
-              <span className="font-editorial italic font-normal text-[1.12em] text-[#0071e3]">
+              <span className="font-editorial italic font-normal text-[1.12em] text-brand">
                 Tools
               </span>
             </h2>
@@ -1705,6 +1823,7 @@ export default function Page() {
         e.preventDefault();
         setSidebarOpen((prev) => !prev);
       }
+      if (e.key === "Escape") setMobileDrawerOpen(false);
     };
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
@@ -1726,18 +1845,40 @@ export default function Page() {
       </div>
 
       {/* Mobile Drawer Sidebar */}
-      {mobileDrawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/20 backdrop-blur-xs" onClick={() => setMobileDrawerOpen(false)} />
-          <div className="relative z-10 h-full">
-            <WorkspaceSidebar
-              open={true}
-              onCloseMobile={() => setMobileDrawerOpen(false)}
-              onToggleDesktop={() => {}}
-            />
-          </div>
-        </div>
-      )}
+      <MotionConfig reducedMotion="user">
+        <AnimatePresence>
+          {mobileDrawerOpen && (
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Menu"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 z-50 lg:hidden flex"
+            >
+              <div
+                className="fixed inset-0 bg-black/20 dark:bg-black/60 backdrop-blur-xs"
+                onClick={() => setMobileDrawerOpen(false)}
+              />
+              <motion.div
+                initial={{ x: -280 }}
+                animate={{ x: 0 }}
+                exit={{ x: -280 }}
+                transition={{ duration: 0.26, ease: APPLE_EASE }}
+                className="relative z-10 h-full shadow-2xl"
+              >
+                <WorkspaceSidebar
+                  open={true}
+                  onCloseMobile={() => setMobileDrawerOpen(false)}
+                  onToggleDesktop={() => {}}
+                />
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </MotionConfig>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">

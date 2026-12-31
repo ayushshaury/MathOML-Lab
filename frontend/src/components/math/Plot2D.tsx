@@ -10,6 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { compileFn, findRoots, type PlotSpec } from "@/lib/math/core";
 import { tangentLine, signedArea } from "@/lib/math/integrals";
 import { cn } from "@/lib/utils";
+import { useInk } from "@/lib/theme";
 import { toast } from "sonner";
 
 export const PLOT_COLORS = [
@@ -22,6 +23,9 @@ export const PLOT_COLORS = [
   "#3b82f6", // Blue
   "#84cc16", // Lime
 ];
+
+/** Curve colours that callers pick for a white background, and their brighter version for the dark theme. */
+const ON_BLACK: Record<string, string> = { "#0071e3": "#2997ff", "#dc2626": "#f87171" };
 
 interface Plot2DProps {
   spec?: PlotSpec;
@@ -67,7 +71,12 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
   const [curveGlow, setCurveGlow] = useState(true);
   const [hiddenCurves, setHiddenCurves] = useState<Record<number, boolean>>({});
 
-  const rawCurves = useMemo(() => (spec?.curves ?? []).slice(0, 8), [spec]);
+  const { dark, paper } = useInk();
+  const rawCurves = useMemo(
+    () =>
+      (spec?.curves ?? []).slice(0, 8).map((c) => (dark && c.color ? { ...c, color: ON_BLACK[c.color] ?? c.color } : c)),
+    [spec, dark]
+  );
 
   // Check if any curve references parameter `a`
   const hasParamA = useMemo(() => {
@@ -234,16 +243,15 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.w, size.h);
 
-    const dark = false;
-    const bg = "#fafafa";
-    const gridMinor = "rgba(0, 0, 0, 0.035)";
-    const gridMajor = "rgba(0, 0, 0, 0.08)";
-    const axisColor = "rgba(0, 0, 0, 0.35)";
-    const textColor = "rgba(0, 0, 0, 0.65)";
+    const bg = dark ? "#09090b" : "#fafafa";
+    const gridMinor = dark ? "rgba(255, 255, 255, 0.045)" : "rgba(0, 0, 0, 0.035)";
+    const gridMajor = dark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.08)";
+    const axisColor = dark ? "rgba(255, 255, 255, 0.4)" : "rgba(0, 0, 0, 0.35)";
+    const textColor = dark ? "rgba(255, 255, 255, 0.66)" : "rgba(0, 0, 0, 0.65)";
 
-    // Clean Apple light canvas background
+    // Clean Apple canvas background
     const bgGrad = ctx.createRadialGradient(size.w / 2, size.h / 2, 10, size.w / 2, size.h / 2, size.w * 0.7);
-    bgGrad.addColorStop(0, "#ffffff");
+    bgGrad.addColorStop(0, paper);
     bgGrad.addColorStop(1, bg);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, size.w, size.h);
@@ -349,7 +357,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
 
     /* Direction field overlay (for ODEs) */
     if (fieldFn) {
-      ctx.strokeStyle = dark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.18)";
+      ctx.strokeStyle = dark ? "rgba(255,255,255,0.38)" : "rgba(0,0,0,0.18)";
       ctx.lineWidth = 1;
       const cols = Math.floor(size.w / 45);
       const rowsN = Math.floor(size.h / 45);
@@ -517,7 +525,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
 
         // Solid inner dot
         ctx.fillStyle = pointColor;
-        ctx.strokeStyle = dark ? "#0a0d14" : "#ffffff";
+        ctx.strokeStyle = paper;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(px, py, 4.5, 0, Math.PI * 2);
@@ -572,7 +580,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
         const badgeX = Math.min(Math.max(spx + 12, 10), size.w - textWidth - 10);
         const badgeY = Math.max(spy - 34, 10);
 
-        ctx.fillStyle = dark ? "rgba(15, 23, 42, 0.94)" : "rgba(255, 255, 255, 0.95)";
+        ctx.fillStyle = dark ? "rgba(29, 29, 32, 0.96)" : "rgba(255, 255, 255, 0.95)";
         ctx.strokeStyle = dark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.15)";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -589,7 +597,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
   }, [
     size, view, fns, fieldFn, spec, cursor, keyPoints,
     showKeyPoints, gridMode, curveGlow, hiddenCurves,
-    xToPx, yToPx, pxToX, pxToY,
+    xToPx, yToPx, pxToX, pxToY, dark, paper,
   ]);
 
   /* Pointer interactions */
@@ -697,7 +705,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
     <div
       ref={wrapRef}
       className={cn(
-        "relative w-full rounded-2xl overflow-hidden border bg-card/60 backdrop-blur select-none transition-all shadow-md",
+        "@container relative w-full rounded-2xl overflow-hidden border bg-card/60 backdrop-blur select-none transition-all shadow-md",
         isFullscreen && "fixed inset-0 z-50 rounded-none bg-background",
         className
       )}
@@ -747,7 +755,7 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
         <Button
           variant={showKeyPoints ? "secondary" : "ghost"}
           size="icon"
-          className={cn("h-8 w-8", showKeyPoints && "text-[#0071e3] bg-zinc-100")}
+          className={cn("h-8 w-8", showKeyPoints && "text-brand bg-zinc-100")}
           title="Toggle key feature points (roots, extrema, intercepts)"
           onClick={() => setShowKeyPoints(!showKeyPoints)}
         >
@@ -836,8 +844,13 @@ export function Plot2D({ spec, className, height = 400 }: Plot2DProps) {
         </div>
       )}
 
-      {/* Coordinate & Hint Readout */}
-      <div className="absolute bottom-3 right-3 text-[11px] text-zinc-500 bg-white/85 backdrop-blur rounded-lg px-2.5 py-1 border border-zinc-200/80 shadow-2xs pointer-events-none">
+      {/* Coordinate & Hint Readout. The hint gives way to the legend when the plot is narrow */}
+      <div
+        className={cn(
+          "absolute bottom-3 right-3 text-[11px] text-zinc-500 bg-white/85 backdrop-blur rounded-lg px-2.5 py-1 border border-zinc-200/80 shadow-2xs pointer-events-none",
+          !cursor && "hidden @xl:block"
+        )}
+      >
         {cursor ? (
           <span className="font-mono text-zinc-800">
             x: {cursor.x.toFixed(3)}, y: {cursor.y.toFixed(3)}

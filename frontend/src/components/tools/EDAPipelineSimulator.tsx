@@ -5,6 +5,7 @@ import { Pause, Play, RotateCcw, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { computeSummaryStats } from "@/lib/math/eda";
 import { cn } from "@/lib/utils";
+import { useInk } from "@/lib/theme";
 
 export function EDAPipelineSimulator({
   columnName,
@@ -20,6 +21,7 @@ export function EDAPipelineSimulator({
   const [animSpeed, setAnimSpeed] = useState<number>(1.0);
   const playTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const ink = useInk();
   const rawStats = computeSummaryStats(rawNumbers);
 
   useEffect(() => {
@@ -87,7 +89,7 @@ export function EDAPipelineSimulator({
               onClick={() => setIsPlaying(!isPlaying)}
               className={cn(
                 "gap-1.5 rounded-xl font-medium h-8 px-3.5 text-xs",
-                isPlaying ? "bg-rose-600 hover:bg-rose-700 text-white" : "bg-zinc-900 hover:bg-zinc-800 text-white"
+                isPlaying ? "bg-rose-600 hover:bg-rose-700 text-white" : "bg-zinc-900 hover:bg-zinc-800 text-primary-foreground"
               )}
             >
               {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -115,7 +117,7 @@ export function EDAPipelineSimulator({
                   onClick={() => setAnimSpeed(s)}
                   className={cn(
                     "px-2.5 py-0.5 rounded-full transition-all",
-                    animSpeed === s ? "bg-white text-zinc-900 shadow-2xs font-semibold" : "text-zinc-500 hover:text-zinc-900"
+                    animSpeed === s ? "bg-raised text-zinc-900 shadow-2xs font-semibold" : "text-zinc-500 hover:text-zinc-900"
                   )}
                 >
                   {s}x
@@ -144,7 +146,7 @@ export function EDAPipelineSimulator({
               className={cn(
                 "p-3 rounded-xl border text-left transition-all",
                 animStage === s.stage
-                  ? "border-zinc-900 bg-zinc-900 text-white shadow-2xs"
+                  ? "border-zinc-900 bg-zinc-900 text-primary-foreground shadow-2xs"
                   : "border-zinc-200/80 bg-zinc-50/60 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
               )}
             >
@@ -161,7 +163,7 @@ export function EDAPipelineSimulator({
       <div className="rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-2xs space-y-4">
         <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
           <span className="text-xs font-semibold text-zinc-900 flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-white font-mono text-[11px]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-primary-foreground font-mono text-[11px]">
               {animStage + 1}
             </span>
             {animStage === 0 && "Scanning raw values for missing entries and extremes"}
@@ -178,7 +180,7 @@ export function EDAPipelineSimulator({
 
         <div className="h-72 w-full flex items-center justify-center relative overflow-hidden bg-zinc-50/50 rounded-xl border border-zinc-200/70 p-4">
           <svg viewBox="0 0 700 240" className="w-full h-full max-w-3xl overflow-visible">
-            <line x1="50" y1="140" x2="650" y2="140" stroke="#e4e4e7" strokeWidth="2" />
+            <line x1="50" y1="140" x2="650" y2="140" stroke="var(--color-zinc-200)" strokeWidth="2" />
             {(() => {
               const s = rawStats;
               const min = Math.min(s.min, s.lowerBound);
@@ -202,9 +204,9 @@ export function EDAPipelineSimulator({
                         width={animStage === 4 ? 300 : Math.max(4, q3X - q1X)}
                         height="100"
                         rx="10"
-                        fill="#0071e3"
+                        fill={ink.blue()}
                         fillOpacity="0.12"
-                        stroke="#0071e3"
+                        stroke={ink.blue()}
                         strokeWidth="2"
                       />
                       <line
@@ -212,10 +214,10 @@ export function EDAPipelineSimulator({
                         y1="60"
                         x2={animStage === 4 ? 350 : medX}
                         y2="180"
-                        stroke="#18181b"
+                        stroke={ink.strong}
                         strokeWidth="3"
                       />
-                      <text x={animStage === 4 ? 350 : medX} y="52" fontSize="11" textAnchor="middle" fill="#18181b" fontWeight="600">
+                      <text x={animStage === 4 ? 350 : medX} y="52" fontSize="11" textAnchor="middle" fill={ink.strong} fontWeight="600">
                         Median: {s.median}
                       </text>
                       <line
@@ -223,7 +225,7 @@ export function EDAPipelineSimulator({
                         y1="120"
                         x2={animStage === 4 ? 200 : q1X}
                         y2="120"
-                        stroke="#71717a"
+                        stroke="var(--color-zinc-500)"
                         strokeWidth="1.5"
                         strokeDasharray="4 4"
                       />
@@ -232,16 +234,16 @@ export function EDAPipelineSimulator({
                         y1="120"
                         x2={animStage === 4 ? 600 : highFenceX}
                         y2="120"
-                        stroke="#71717a"
+                        stroke="var(--color-zinc-500)"
                         strokeWidth="1.5"
                         strokeDasharray="4 4"
                       />
-                      <line x1={animStage === 4 ? 100 : lowFenceX} y1="95" x2={animStage === 4 ? 100 : lowFenceX} y2="145" stroke="#18181b" strokeWidth="2" />
-                      <line x1={animStage === 4 ? 600 : highFenceX} y1="95" x2={animStage === 4 ? 600 : highFenceX} y2="145" stroke="#18181b" strokeWidth="2" />
-                      <text x={animStage === 4 ? 100 : lowFenceX} y="85" fontSize="9" textAnchor="middle" fill="#71717a" fontWeight="500">
+                      <line x1={animStage === 4 ? 100 : lowFenceX} y1="95" x2={animStage === 4 ? 100 : lowFenceX} y2="145" stroke={ink.strong} strokeWidth="2" />
+                      <line x1={animStage === 4 ? 600 : highFenceX} y1="95" x2={animStage === 4 ? 600 : highFenceX} y2="145" stroke={ink.strong} strokeWidth="2" />
+                      <text x={animStage === 4 ? 100 : lowFenceX} y="85" fontSize="9" textAnchor="middle" fill="var(--color-zinc-500)" fontWeight="500">
                         Lower: {s.lowerBound}
                       </text>
-                      <text x={animStage === 4 ? 600 : highFenceX} y="85" fontSize="9" textAnchor="middle" fill="#71717a" fontWeight="500">
+                      <text x={animStage === 4 ? 600 : highFenceX} y="85" fontSize="9" textAnchor="middle" fill="var(--color-zinc-500)" fontWeight="500">
                         Upper: {s.upperBound}
                       </text>
                     </g>
@@ -263,8 +265,8 @@ export function EDAPipelineSimulator({
                     if (isNull && animStage < 2) {
                       return (
                         <g key={idx} className="transition-all duration-700">
-                          <circle cx={toX(s.median)} cy={posY} r="5" fill="none" stroke="#e11d48" strokeWidth="1.5" strokeDasharray="2 2" />
-                          <text x={toX(s.median)} y={posY - 8} fontSize="8" textAnchor="middle" fill="#e11d48" fontWeight="600">
+                          <circle cx={toX(s.median)} cy={posY} r="5" fill="none" stroke={ink.rose()} strokeWidth="1.5" strokeDasharray="2 2" />
+                          <text x={toX(s.median)} y={posY - 8} fontSize="8" textAnchor="middle" fill={ink.rose()} fontWeight="600">
                             null
                           </text>
                         </g>
@@ -279,14 +281,14 @@ export function EDAPipelineSimulator({
                           r={isOutlier ? "5.5" : isNull ? "5" : "4"}
                           fill={
                             isNull
-                              ? "#059669"
+                              ? ink.green()
                               : isOutlier && animStage < 3
-                              ? "#e11d48"
+                              ? ink.rose()
                               : isOutlier && animStage >= 3
-                              ? "#d97706"
-                              : "#0071e3"
+                              ? ink.amber()
+                              : ink.blue()
                           }
-                          stroke="#ffffff"
+                          stroke={ink.paper}
                           strokeWidth="1.5"
                         />
                         {(isOutlier || isNull) && (
@@ -295,7 +297,7 @@ export function EDAPipelineSimulator({
                             y={posY - 12}
                             fontSize="9"
                             textAnchor="middle"
-                            fill={isNull ? "#059669" : isOutlier && animStage < 3 ? "#e11d48" : "#71717a"}
+                            fill={isNull ? ink.green() : isOutlier && animStage < 3 ? ink.rose() : "var(--color-zinc-500)"}
                             fontWeight="600"
                           >
                             {isNull && animStage >= 2 ? `+${s.median}` : isOutlier && animStage >= 3 ? `capped` : val}
@@ -307,14 +309,14 @@ export function EDAPipelineSimulator({
 
                   {animStage === 4 && (
                     <g>
-                      <line x1="100" y1="200" x2="600" y2="200" stroke="#0071e3" strokeWidth="2" />
-                      <text x="100" y="218" fontSize="10" textAnchor="middle" fill="#0071e3" fontWeight="600">
+                      <line x1="100" y1="200" x2="600" y2="200" stroke={ink.blue()} strokeWidth="2" />
+                      <text x="100" y="218" fontSize="10" textAnchor="middle" fill={ink.blue()} fontWeight="600">
                         0.0 (Min)
                       </text>
-                      <text x="350" y="218" fontSize="10" textAnchor="middle" fill="#0071e3" fontWeight="600">
+                      <text x="350" y="218" fontSize="10" textAnchor="middle" fill={ink.blue()} fontWeight="600">
                         0.5 (Center)
                       </text>
-                      <text x="600" y="218" fontSize="10" textAnchor="middle" fill="#0071e3" fontWeight="600">
+                      <text x="600" y="218" fontSize="10" textAnchor="middle" fill={ink.blue()} fontWeight="600">
                         1.0 (Max)
                       </text>
                     </g>

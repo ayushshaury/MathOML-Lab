@@ -20,6 +20,13 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContaine
 /* Chart blocks                                                        */
 /* ------------------------------------------------------------------ */
 
+/** The hover box takes the theme's colours; Recharts' own is white with black text. */
+const TOOLTIP = {
+  contentStyle: { fontSize: 12, background: "var(--popover)", border: "1px solid var(--color-zinc-300)", color: "var(--popover-foreground)" },
+  itemStyle: { color: "var(--popover-foreground)" },
+};
+const BAR_CURSOR = { fill: "var(--foreground)", fillOpacity: 0.07 };
+
 function HistogramChart({ result }: { result: StatsResult }) {
   if (!result.histogram) return null;
   const data = result.histogram.bins.map((b) => ({
@@ -34,7 +41,7 @@ function HistogramChart({ result }: { result: StatsResult }) {
           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
           <XAxis dataKey="name" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
           <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-          <Tooltip formatter={(v) => [v, "count"]} contentStyle={{ fontSize: 12 }} />
+          <Tooltip formatter={(v) => [v, "count"]} cursor={BAR_CURSOR} {...TOOLTIP} />
           <Bar dataKey="count" radius={[3, 3, 0, 0]}>
             {data.map((_, i) => (
               <Cell key={i} fill="#059669" fillOpacity={0.35 + 0.65 * (i / Math.max(1, data.length - 1))} />
@@ -61,7 +68,7 @@ function ScatterChartBlock({ result }: { result: StatsResult }) {
             <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
             <XAxis dataKey="x" tick={{ fontSize: 11 }} type="number" domain={["dataMin", "dataMax"]} />
             <YAxis dataKey="y" tick={{ fontSize: 11 }} />
-            <Tooltip formatter={(v) => [Number(v).toFixed(5), "P"]} contentStyle={{ fontSize: 12 }} />
+            <Tooltip formatter={(v) => [Number(v).toFixed(5), "P"]} {...TOOLTIP} />
             <Line type="monotone" dataKey="y" stroke="#059669" dot={pts.length < 30} strokeWidth={2} />
           </LineChart>
         ) : (
@@ -69,7 +76,7 @@ function ScatterChartBlock({ result }: { result: StatsResult }) {
             <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
             <XAxis dataKey="x" tick={{ fontSize: 11 }} type="number" domain={["dataMin", "dataMax"]} />
             <YAxis dataKey="y" tick={{ fontSize: 11 }} domain={["auto", "auto"]} />
-            <Tooltip formatter={(v) => Number(v).toFixed(3)} contentStyle={{ fontSize: 12 }} />
+            <Tooltip formatter={(v) => Number(v).toFixed(3)} {...TOOLTIP} />
             <ZAxis range={[36, 36]} />
             <Scatter data={pts} fill="#059669" />
             {fitLine && (
@@ -93,7 +100,7 @@ function BoxPlotBlock({ result }: { result: StatsResult }) {
         <BarChart data={data} layout="vertical" margin={{ top: 5, right: 60, bottom: 5, left: -18 }} barSize={40}>
           <XAxis type="number" domain={[b.min - 1, b.max + 1]} tick={{ fontSize: 11 }} />
           <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={40} />
-          <Tooltip contentStyle={{ fontSize: 12 }} />
+          <Tooltip cursor={BAR_CURSOR} {...TOOLTIP} />
           <Bar dataKey="q1" stackId="a" fill="transparent" />
           <Bar dataKey="median" stackId="a" fill="#d97706" radius={[2, 2, 2, 2]} />
           <Bar dataKey="q3" stackId="a" fill="#059669" opacity={0.5} />
