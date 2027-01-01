@@ -8,7 +8,7 @@ import {
   Equal, Shuffle, Layers, TrendingUp, SquareStack, MoveRight, GitBranch, Infinity as InfinityIcon,
   ListOrdered, Grid3x3, SquareDashed, Waves, Compass, Triangle, Shapes, BarChart3, Dice5,
   LineChart, Mountain, Calculator, ScanLine, Github, Brain, ChevronRight,
-  PanelLeft, PanelLeftClose, X, FlaskConical, Sparkles, Cpu, Box, FileSpreadsheet, Activity
+  PanelLeft, PanelLeftClose, X, FlaskConical, Sparkles, Cpu, Box, FileSpreadsheet, Activity, Network
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ThemeSegment, ThemeToggle } from "@/components/ui/theme-switch";
@@ -81,7 +81,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   Sigma, Equal, Shuffle, Layers, TrendingUp, SquareStack, MoveRight, GitBranch,
   Infinity: InfinityIcon, ListOrdered, Grid3x3, SquareDashed, Waves, Compass,
   Triangle, Shapes, BarChart3, Dice5, LineChart, Mountain, Calculator, ScanLine, Brain,
-  FlaskConical, Eigenvector: Grid3x3,
+  FlaskConical, Network, Eigenvector: Grid3x3,
 };
 
 function CatIcon({ name, className }: { name: string; className?: string }) {
@@ -126,6 +126,7 @@ const TOOL_COMPONENTS: Record<string, React.ComponentType> = {
   "graph-3d": dynamic(() => import("@/components/surface/SurfaceStudio").then((m) => m.SurfaceStudio), { loading }),
   "image-to-equation": dynamic(() => import("@/components/tools/image-tool").then((m) => m.ImageToEquationTool), { loading }),
   "ml-arena": dynamic(() => import("@/components/tools/ml-arena-tool").then((m) => m.MLArenaTool), { loading }),
+  "neural-network": dynamic(() => import("@/components/network/NetworkStudio").then((m) => m.NetworkStudio), { loading }),
   "eda-studio": dynamic(() => import("@/components/tools/eda-tool").then((m) => m.EDATool), { loading }),
 };
 
@@ -513,7 +514,7 @@ function TopBar({
       <div
         className={cn(
           "apple-glass-bar pointer-events-auto relative grid h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] px-2 md:grid-cols-[minmax(0,1fr)_minmax(200px,340px)_minmax(0,1fr)] md:gap-5",
-          ["home", "graph-2d", "graph-3d", "calculator"].includes(view) ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
+          ["home", "graph-2d", "graph-3d", "calculator", "neural-network"].includes(view) ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
         )}
       >
         <div className="flex min-w-0 items-center gap-1.5">
@@ -1491,11 +1492,12 @@ export default function Page() {
     return () => document.removeEventListener("keydown", down);
   }, []);
 
-  // A link shared from one of the graphing tools opens it straight away
+  // A link shared from one of the studios opens it straight away
   useEffect(() => {
     const { hash } = window.location;
     if (hash.startsWith("#surface?")) useMathLab.getState().openTool("graph-3d");
     if (hash.startsWith("#graph?")) useMathLab.getState().openTool("graph-2d");
+    if (hash.startsWith("#network?")) useMathLab.getState().openTool("neural-network");
   }, []);
 
   useEffect(() => {

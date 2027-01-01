@@ -8,7 +8,7 @@ import { num } from "./parts";
 import { colorAt, stopsFor, tint as tintOf, type PaletteId, type RGB, type Tint } from "./palettes";
 import { arrow, symbol, type Path } from "./scene";
 
-function useSize<T extends HTMLElement>() {
+export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {

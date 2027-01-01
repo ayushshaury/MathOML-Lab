@@ -708,7 +708,8 @@ export function createSurfaceView(host: HTMLElement, events: ViewEvents, still: 
 
   const tick = (time: number) => {
     frame = 0;
-    const dt = Math.min((time - last) / 1000, 0.05);
+    // A frame can carry an earlier time than the moment it was asked for; time must not run backwards
+    const dt = Math.min(Math.max((time - last) / 1000, 0), 0.05);
     last = time;
     const k = 1 - Math.exp(-dt * 11);
     if (look.spin && !held) goal.yaw += dt * 0.3;

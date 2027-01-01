@@ -131,7 +131,7 @@ export function save(data: BlobPart, name: string, type: string) {
 export const copyText = (text: string, done: string) =>
   navigator.clipboard?.writeText(text).then(() => toast.success(done), () => toast.error("Your browser did not allow copying"));
 
-export function ChartCard({ title, note, dot, extra, className, children }: { title: string; note: React.ReactNode; dot?: string; extra?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function ChartCard({ title, note, dot, extra, className, height = "h-[270px]", children }: { title: string; note: React.ReactNode; dot?: string; extra?: React.ReactNode; className?: string; height?: string; children: React.ReactNode }) {
   return (
     <section aria-label={title} className={cn("relative min-w-0", className)}>
       <Frost className="apple-glass-card rounded-[22px]" />
@@ -143,7 +143,7 @@ export function ChartCard({ title, note, dot, extra, className, children }: { ti
           </div>
           {extra}
         </div>
-        <div className="mt-3 h-[270px]">{children}</div>
+        <div className={cn("mt-3", height)}>{children}</div>
       </div>
     </section>
   );
