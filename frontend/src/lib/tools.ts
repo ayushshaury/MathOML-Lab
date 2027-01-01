@@ -75,7 +75,7 @@ export const TOOLS: Tool[] = [
     id: "neural-network",
     name: "Neural Network",
     category: "data-ml",
-    description: "Build a network, watch it learn live, follow every step of backpropagation and read your own handwriting.",
+    description: "Design a multilayer perceptron, train it live in 3D, and trace backpropagation, gradients and the loss landscape.",
     keywords: ["neural network", "deep learning", "backpropagation", "perceptron", "mlp", "activation", "relu", "sigmoid", "softmax", "layers", "neurons", "digits", "handwriting", "loss", "overfitting"],
     icon: "Network",
   },
@@ -338,6 +338,6 @@ export const EXAMPLES: Record<string, string[]> = {
   "graph-3d": ["sin(x)*cos(y)", "x^2 - y^2", "exp(-(x^2+y^2)/4)"],
   calculator: ["2^(10)", "sqrt(144) + 3^3", "log(1000)", "sin(pi/6)"],
   "image-to-equation": [],
-  "neural-network": ["Read handwriting", "Draw a ring", "Untangle a spiral", "Follow a wave"],
+  "neural-network": ["Two spirals", "Handwritten digits", "Function approximation", "Overfitting"],
   "ml-arena": ["Linear Regression", "Logistic Regression", "SVM", "Adam Optimizer", "K-Means", "Q-Learning"],
 };

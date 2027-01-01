@@ -5,7 +5,7 @@ import { setupFor } from "./library";
 /* Limits, shared by the controls and by links                         */
 /* ------------------------------------------------------------------ */
 
-export const MOST = { layers: 6, neurons: 8, digitNeurons: 20, own: 300 };
+export const MOST = { layers: 6, neurons: 16, digitNeurons: 20, own: 300 };
 export const neuronsFor = (data: DataId) => (data === "digits" ? MOST.digitNeurons : MOST.neurons);
 export const countRange = (data: DataId): [number, number, number] => (data === "digits" ? [200, 2000, 100] : [20, 600, 10]);
 export const BATCHES = [1, 4, 8, 16, 32, 64, 128];

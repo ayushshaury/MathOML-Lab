@@ -26,10 +26,12 @@ interface MapProps {
   train: Sample[];
   test: Sample[];
   picked: Sample | null;
+  /** one neuron's own map, shown in place of the answer */
+  unit?: Float32Array | null;
   onPoint: (x: number, y: number) => void;
 }
 
-export const AnswerMap = memo(function AnswerMap({ data, out, n, train, test, picked, onPoint }: MapProps) {
+export const AnswerMap = memo(function AnswerMap({ data, out, n, train, test, picked, unit, onPoint }: MapProps) {
   const [ref, { w, h }] = useSize<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [at, setAt] = useState<[number, number] | null>(null);
@@ -47,13 +49,15 @@ export const AnswerMap = memo(function AnswerMap({ data, out, n, train, test, pi
     const p = paintFor(dark);
     const colors = Array.from({ length: classes }, (_, k) => classColor(p, task, k));
     const shares = (k: number) => (task === "binary" ? [1 - out[0][k], out[0][k]] : out.map((o) => o[k]));
+    const most = unit?.reduce((m, v) => Math.max(m, Math.abs(v)), 1e-9) ?? 1;
     const image = picture(n, n, (k) => {
+      if (unit) return sideColor(p, unit[k] / most);
       const all = shares(k);
       const mixed: RGB = [0, 0, 0];
       all.forEach((v, j) => colors[j].forEach((q, i) => (mixed[i] += q * v)));
       // The surer it is, the stronger the colour
       const sure = (Math.max(...all) - 1 / classes) / (1 - 1 / classes);
-      return mixRgb(p.none, mixed, 0.1 + sure * 0.36);
+      return mixRgb(p.none, mixed, 0.04 + sure * (dark ? 0.3 : 0.27));
     });
     c.save();
     c.beginPath();
@@ -61,28 +65,33 @@ export const AnswerMap = memo(function AnswerMap({ data, out, n, train, test, pi
     c.clip();
     c.imageSmoothingQuality = "high";
     c.drawImage(image, left, top, side, side);
-    c.strokeStyle = css(p.strong, 0.75);
-    c.lineWidth = 1.6;
-    c.beginPath();
-    for (let j = task === "binary" ? 1 : 0; j < classes; j++) {
-      const z = Float64Array.from({ length: n * n }, (_, k) => {
-        const all = shares(k);
-        return all[j] - Math.max(...all.filter((_, i) => i !== j));
-      });
-      const lines = contourLines({ n: n - 1, domain: { x: [-REACH, REACH], y: [-REACH, REACH] }, z } as Grid, 0);
+    const level = (z: Float64Array, v: number, alpha: number, wide: number) => {
+      const lines = contourLines({ n: n - 1, domain: { x: [-REACH, REACH], y: [-REACH, REACH] }, z } as Grid, v);
+      c.strokeStyle = css(p.strong, alpha);
+      c.lineWidth = wide;
+      c.beginPath();
       for (let i = 0; i < lines.length; i += 4) {
         c.moveTo(X(lines[i]), Y(lines[i + 1]));
         c.lineTo(X(lines[i + 2]), Y(lines[i + 3]));
       }
+      c.stroke();
+    };
+    if (unit) for (const v of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) level(Float64Array.from(unit), v * most, v ? 0.16 : 0.7, v ? 0.9 : 1.5);
+    else if (task === "binary") for (const v of [0.05, 0.25, 0.75, 0.95]) level(Float64Array.from(out[0]), v, 0.2, 0.9);
+    if (!unit) for (let j = task === "binary" ? 1 : 0; j < classes; j++) {
+      const z = Float64Array.from({ length: n * n }, (_, k) => {
+        const all = shares(k);
+        return all[j] - Math.max(...all.filter((_, i) => i !== j));
+      });
+      level(z, 0, 0.8, 1.6);
     }
-    c.stroke();
-    const r = side < 260 ? 3.2 : 4;
+    const r = side < 260 ? 2.6 : 3.2;
     for (const [set, hollow] of [[train, false], [test, true]] as const) {
       for (const s of set) {
         shape(c, X(s.x), Y(s.y), shapeOf(task, s.t), r);
         c.fillStyle = css(hollow ? p.paper : colors[s.t]);
         c.strokeStyle = css(hollow ? colors[s.t] : p.paper);
-        c.lineWidth = hollow ? 1.8 : 1.2;
+        c.lineWidth = hollow ? 1.5 : 0.8;
         c.fill();
         c.stroke();
       }
@@ -103,7 +112,7 @@ export const AnswerMap = memo(function AnswerMap({ data, out, n, train, test, pi
     c.textAlign = "right";
     c.textBaseline = "middle";
     for (const v of ticks(-REACH, REACH, 6)) c.fillText(num(v), left - 6, Y(v));
-  }, [out, n, train, test, picked, w, h, dark, data]);
+  }, [out, n, train, test, picked, unit, w, h, dark, data]);
 
   const where = (e: { clientX: number; clientY: number; currentTarget: Element }): [number, number] | null => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -115,10 +124,11 @@ export const AnswerMap = memo(function AnswerMap({ data, out, n, train, test, pi
     if (!at) return null;
     const cell = (v: number) => Math.round(((v + REACH) / (2 * REACH)) * (n - 1));
     const k = cell(at[1]) * n + cell(at[0]);
+    if (unit) return `Activation ${num(unit[k], 3)}`;
     const all = task === "binary" ? [1 - out[0][k], out[0][k]] : out.map((o) => o[k]);
     const best = all.indexOf(Math.max(...all));
-    return `${className(data, best)}, ${Math.round(all[best] * 100)}% sure`;
-  }, [at, out, n, task, data]);
+    return `${className(data, best)}, probability ${all[best].toFixed(2)}`;
+  }, [at, out, n, task, data, unit]);
   return (
     <div
       ref={ref}
@@ -150,7 +160,7 @@ export function Tip({ x, y, w, tall, children }: { x: number; y: number; w: numb
   );
 }
 
-/** What a neuron wants to see in a digit: ink on blue speaks for it, ink on orange against it */
+/** What a neuron wants to see in a digit: ink on blue speaks for it, ink on rose against it */
 export function LooksFor({ weights }: { weights: Float64Array }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { dark } = useInk();
@@ -233,7 +243,7 @@ export const AnswerCurve = memo(function AnswerCurve({ data, out, n, train, test
           </g>
         </svg>
       )}
-      {at !== null && <Tip x={X(at)} y={Math.max(Y(read(at)), 0)} w={w}>x {num(at, 3)}: it says {num(read(at), 3)}</Tip>}
+      {at !== null && <Tip x={X(at)} y={Math.max(Y(read(at)), 0)} w={w}>x {num(at, 3)}, predicted {num(read(at), 3)}</Tip>}
     </div>
   );
 });
@@ -332,8 +342,8 @@ export const DigitPad = memo(function DigitPad({ ink, shares, trained, drawn, tr
       <div className="flex items-center gap-3">
         <canvas ref={seen} width={12} height={12} aria-label="The same digit as 12 by 12 pixels" title="What the network sees" className="h-12 w-12 shrink-0 rounded-[10px] ring-1 ring-black/10 [image-rendering:pixelated] dark:ring-white/15" />
         <p className="min-w-0 flex-1 text-[12px] leading-snug text-zinc-600">
-          {trained ? <>It reads <strong className="text-[15px] text-zinc-900">{best}</strong>, {Math.round(shares[best] * 100)}% sure</> : "Press play first. It hasn't learned to read yet."}
-          <span className="block text-[11px] text-zinc-500">{drawn ? "Your own writing" : truth !== null ? `A test digit: really a ${truth}` : ""}</span>
+          {trained ? <>Prediction <strong className="text-[15px] text-zinc-900">{best}</strong>, {Math.round(shares[best] * 100)}% confidence</> : "Not trained yet. Press play first."}
+          <span className="block text-[11px] text-zinc-500">{drawn ? "Your handwriting" : truth !== null ? `Test sample, labelled ${truth}` : ""}</span>
         </p>
         <button type="button" onClick={wipe} disabled={blank} aria-label="Wipe the paper" title="Wipe the paper" className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-700 disabled:cursor-default disabled:opacity-40"><Eraser className="h-4 w-4" /></button>
         <button type="button" onClick={onNext} aria-label="Show another test digit" title="Show another test digit" className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-700"><Shuffle className="h-4 w-4" /></button>

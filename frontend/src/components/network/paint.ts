@@ -5,25 +5,28 @@ import type { RGB } from "@/components/surface/palettes";
 export const mixRgb = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /*
- * Blue and orange stand for the two sides everywhere: the two classes, positive and negative weights, and what a
- * neuron says about a place. A positive weight pushes the answer towards blue. Checked for contrast and colour-blind
- * separation in both themes; classes also have their own shapes.
+ * The site's blue and rose stand for the two sides everywhere: class A and class B, positive and negative weights, and
+ * what a neuron says about a place. A positive weight pushes the answer towards blue. Checked for contrast and
+ * colour-blind separation in both themes; classes also have their own shapes. Violet is the error running back.
  */
 const INK = {
-  light: { sides: [[0, 113, 227], [194, 98, 10], [5, 150, 105]] as RGB[], none: [241, 241, 244] as RGB, paper: [255, 255, 255] as RGB, back: [225, 29, 72] as RGB, strong: [24, 24, 27] as RGB, soft: "#63636b" },
-  dark: { sides: [[41, 151, 255], [217, 138, 31], [5, 150, 105]] as RGB[], none: [33, 33, 38] as RGB, paper: [13, 13, 15] as RGB, back: [255, 92, 128] as RGB, strong: [245, 245, 247] as RGB, soft: "#a1a1aa" },
+  light: { sides: [[0, 113, 227], [225, 29, 72], [217, 119, 6]] as RGB[], none: [243, 244, 248] as RGB, paper: [255, 255, 255] as RGB, back: [124, 58, 237] as RGB, strong: [24, 24, 27] as RGB, soft: "#63636b" },
+  dark: { sides: [[41, 151, 255], [240, 56, 92], [217, 138, 31]] as RGB[], none: [27, 28, 34] as RGB, paper: [13, 13, 15] as RGB, back: [167, 139, 250] as RGB, strong: [245, 245, 247] as RGB, soft: "#a1a1aa" },
 };
 export type Paint = (typeof INK)["light"];
 export const paintFor = (dark: boolean): Paint => INK[dark ? "dark" : "light"];
 export const css = ([r, g, b]: RGB, a = 1) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 
-/** Class 1 of two is blue, so that "more" and "blue" always agree */
+/** Class 1 of two is A, the blue one, so that "more" and "blue" always agree */
 const slot = (task: Task, c: number) => (task === "binary" ? 1 - c : c);
 export const classColor = (p: Paint, task: Task, c: number): RGB => p.sides[slot(task, c)] ?? p.sides[0];
-export const className = (data: DataId, c: number): string => (data === "digits" ? String(c) : ["Blue", "Orange", "Green"][slot(DATA[data].task, c)]);
+export const className = (data: DataId, c: number): string => (data === "digits" ? String(c) : ["Class A", "Class B", "Class C"][slot(DATA[data].task, c)]);
 
-/** From orange through grey to blue, for v from -1 to 1 */
-export const sideColor = (p: Paint, v: number): RGB => mixRgb(p.none, v > 0 ? p.sides[0] : p.sides[1], Math.pow(Math.min(Math.abs(v), 1), 0.8) * 0.88);
+/** From rose through grey to blue, for v from -1 to 1. Gentle near zero, so that only strong answers are strong in colour */
+export const sideColor = (p: Paint, v: number): RGB => mixRgb(p.none, v > 0 ? p.sides[0] : p.sides[1], Math.pow(Math.min(Math.abs(v), 1), 1.35) * 0.62);
+
+/** One hue from faint to strong, for sizes: t from 0 to 1 */
+export const heat = (p: Paint, dark: boolean, t: number): RGB => (t < 0.6 ? mixRgb(p.none, p.sides[0], t / 0.6) : mixRgb(p.sides[0], dark ? [196, 226, 255] : [6, 40, 102], (t - 0.6) / 0.4));
 
 /** Circle, square, triangle: a class can be told without its colour */
 export function shape(c: CanvasRenderingContext2D, x: number, y: number, kind: number, r: number) {

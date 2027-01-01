@@ -13,14 +13,14 @@ export interface Step { phase: Phase; layer: number; title: string }
 
 /** The whole lesson, from the inputs to the changed weights, for a network of this many layers */
 export function stepsFor(layers: number): Step[] {
-  const name = (l: number) => (l === layers ? "the output" : `hidden layer ${l}`);
+  const name = (l: number) => (l === layers ? "output" : `hidden layer ${l}`);
   return [
-    { phase: "input", layer: 0, title: "Put the point in" },
-    ...Array.from({ length: layers }, (_, i): Step => ({ phase: "forward", layer: i + 1, title: `Work out ${name(i + 1)}` })),
-    { phase: "loss", layer: layers, title: "Measure how wrong it is" },
-    ...Array.from({ length: layers }, (_, i): Step => ({ phase: "backward", layer: layers - i, title: i === 0 ? "Find the error at the output" : `Pass the error back to ${name(layers - i)}` })),
-    { phase: "update", layer: layers, title: "Change the weights a little" },
-    { phase: "again", layer: layers, title: "Try the same point again" },
+    { phase: "input", layer: 0, title: "Input" },
+    ...Array.from({ length: layers }, (_, i): Step => ({ phase: "forward", layer: i + 1, title: `Forward pass: ${name(i + 1)}` })),
+    { phase: "loss", layer: layers, title: "Loss" },
+    ...Array.from({ length: layers }, (_, i): Step => ({ phase: "backward", layer: layers - i, title: i === 0 ? "Backward pass: output error" : `Backward pass: ${name(layers - i)}` })),
+    { phase: "update", layer: layers, title: "Gradient step" },
+    { phase: "again", layer: layers, title: "Forward pass again" },
   ];
 }
 
@@ -46,7 +46,7 @@ function sumTex(left: string, names: string, parts: [number, number][], extra: n
   const length = (s: string) => s.replace(/\\text\{(.*?)\}/, "$1").replace(/\\cdot/g, "·").replace(/[ {}^]/g, "").length;
   for (let i = 0; i < pieces.length; ) {
     // Two to a line while they fit beside each other in the panel
-    const many = i + 1 < pieces.length && length(pieces[i]) + length(pieces[i + 1]) <= 23 ? 2 : 1;
+    const many = i + 1 < pieces.length && length(pieces[i]) + length(pieces[i + 1]) <= 20 ? 2 : 1;
     lines.push(`&${i ? "+\\;" : "=\\;"}${pieces.slice(i, i + many).join(" + ")}`);
     i += many;
   }
@@ -86,11 +86,11 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
   const truth = task === "curve" ? t(sample.t) : className(setup.data, sample.t);
   const out = work.a[last];
   const sure = (v: number) => `${(v * 100).toFixed(v > 0.995 || v < 0.005 ? 2 : 1)}%`;
-  const neuronName = l === last ? (net.sizes[last] > 1 ? `Output ${className(setup.data, j).toLowerCase()}` : "The output neuron") : `Neuron ${j + 1}`;
+  const neuronName = l === last ? (net.sizes[last] > 1 ? `Output ${className(setup.data, j)}` : "The output neuron") : `Neuron ${j + 1}`;
 
   const table = (head: string[], rows: string[][]) => (
     <>
-      <p className="mb-1.5 mt-4 text-[11px] text-zinc-500">{rows.length > 1 ? "Every neuron in this layer. Pick one to see its sum." : "This layer has one neuron."}</p>
+      <p className="mb-1.5 mt-4 text-[11px] text-zinc-500">{rows.length > 1 ? "All neurons in this layer. Select one to see its sum." : "This layer has one neuron."}</p>
       <div className="max-h-[230px] overflow-y-auto [scrollbar-width:thin]">
         <table className="w-full text-xs">
           <thead className="sticky top-0 bg-white/95 dark:bg-[#141417]"><tr className="text-right text-[11px] text-zinc-500">{head.map((h, i) => <th key={h} className={cn("pb-1.5 font-normal", !i && "text-left")}>{h}</th>)}</tr></thead>
@@ -110,10 +110,10 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
 
   const body = () => {
     if (step.phase === "input") {
-      if (digits) return <Say>The picture is 12 by 12 pixels. Each pixel is one number, 0 for paper and 1 for ink, so 144 numbers go in. {sample.t >= 0 && <>The right answer is <strong>{truth}</strong>.</>}</Say>;
+      if (digits) return <Say>The image is 12 by 12 pixels. Each pixel is one number, 0 for paper and 1 for ink, so 144 numbers go in. {sample.t >= 0 && <>The label is <strong>{truth}</strong>.</>}</Say>;
       return (
         <>
-          <Say>{net.sizes[0] === 1 ? "One number goes" : `${net.sizes[0]} numbers go`} in. The right answer is <strong>{truth}</strong>, which the network is not told.</Say>
+          <Say>{net.sizes[0] === 1 ? "One number goes" : `${net.sizes[0]} numbers go`} in. The target is <strong>{truth}</strong>, which only the loss gets to see.</Say>
           <Formula tex={`\\begin{aligned}${setup.features.map((id, i) => `${FEATURES[id].tex} &= ${t(work.a[0][i])}`).join("\\\\")}\\end{aligned}`} />
         </>
       );
@@ -132,20 +132,20 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
         <>
           <Say><strong>{neuronName}</strong> multiplies each {l === 1 ? "input" : "number from the layer before"} by its weight, adds them up and adds its own bias b.</Say>
           <Formula tex={sumTex("z", names, parts, layer.b[j], z)} />
-          <Say>{l < last ? (net.act === "linear" ? "There is no activation, so the sum goes on as it is." : `Then it bends the sum with ${f.name}. Without this bend, all the layers together could only draw a straight line.`) : task === "binary" ? "The sigmoid turns the sum into a chance between 0 and 1." : task === "multi" ? "Softmax turns the sums into chances that add up to 1." : "For a curve, the sum itself is the answer."}</Say>
+          <Say>{l < last ? (net.act === "linear" ? "There is no activation, so the sum passes on unchanged." : `The activation ${f.name} makes it non-linear. Without that, all the layers together would be one linear model.`) : task === "binary" ? "The sigmoid turns the sum into a probability." : task === "multi" ? "Softmax turns the sums into probabilities that add up to 1." : "In regression the sum itself is the prediction."}</Say>
           <Formula tex={squash} />
-          {table(["", "Sum z", l < last ? "Gives a" : task === "curve" ? "Answer" : "Chance"], Array.from(work.z[l], (v, i) => [label(i), plain(v), plain(work.a[l][i])]))}
+          {table(["", "Sum z", l < last ? "Output a" : task === "curve" ? "Prediction" : "Probability"], Array.from(work.z[l], (v, i) => [label(i), plain(v), plain(work.a[l][i])]))}
         </>
       );
     }
     if (step.phase === "loss") {
-      const said = task === "curve" ? <>The network says <strong>{plain(out[0])}</strong> and the right value is <strong>{plain(sample.t)}</strong>.</> : <>It gives the right answer, {truth.toLowerCase()}, a chance of <strong>{sure(task === "binary" ? (sample.t ? out[0] : 1 - out[0]) : out[sample.t])}</strong>.</>;
+      const said = task === "curve" ? <>The network predicts <strong>{plain(out[0])}</strong> and the target is <strong>{plain(sample.t)}</strong>.</> : <>It gives the correct class, {truth}, a probability of <strong>{sure(task === "binary" ? (sample.t ? out[0] : 1 - out[0]) : out[sample.t])}</strong>.</>;
       const p = task === "binary" ? (sample.t ? out[0] : 1 - out[0]) : out[sample.t];
       return (
         <>
-          <Say>{said} The loss turns that into one number: 0 is perfect, and it grows the more wrong it is.</Say>
-          <Formula tex={task === "curve" ? `L = \\tfrac12(\\hat y - y)^2 = \\tfrac12(${t(out[0])} - ${t(sample.t, true)})^2 = \\mathbf{${t(trace.loss)}}` : `L = -\\ln(${t(p)}) = \\mathbf{${t(trace.loss)}}`} />
-          <Say>Training is nothing more than making this number small for all the points at once.</Say>
+          <Say>{said} {task === "curve" ? "Squared error" : "Cross-entropy"} turns that into one number. Zero is perfect.</Say>
+          <Formula tex={task === "curve" ? `\\begin{aligned}L &= \\tfrac12(\\hat y - y)^2\\\\&= \\tfrac12(${t(out[0])} - ${t(sample.t, true)})^2 = \\mathbf{${t(trace.loss)}}\\end{aligned}` : `L = -\\ln(${t(p)}) = \\mathbf{${t(trace.loss)}}`} />
+          <Say>Training minimises the average of this number over the whole training set.</Say>
         </>
       );
     }
@@ -154,10 +154,10 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
         const want = task === "multi" ? (j === sample.t ? 1 : 0) : sample.t;
         return (
           <>
-            <Say>Now it runs backwards. The error δ says how the loss changes when a neuron&apos;s sum changes. At the output it is simply <strong>what it said minus what is right</strong>.</Say>
+            <Say>The error δ is the derivative of the loss with respect to a neuron&apos;s sum z. At the output it is <strong>prediction minus target</strong>.</Say>
             <Formula tex={`\\delta = ${task === "curve" ? "\\hat y - y" : "p - y"} = ${t(out[j])} - ${t(want, true)} = \\mathbf{${t(work.d[l][j])}}`} />
-            <Say>{Math.abs(work.d[l][j]) < 0.02 ? "That is almost zero, so this point has very little left to teach." : work.d[l][j] > 0 ? "Above zero: the sum should come down." : "Below zero: the sum should go up."}</Say>
-            {table(["", "Said", "Right", "Error δ"], Array.from(out, (v, i) => [label(i), plain(v), plain(task === "multi" ? (i === sample.t ? 1 : 0) : sample.t), plain(work.d[l][i])]))}
+            <Say>{Math.abs(work.d[l][j]) < 0.02 ? "Almost zero, so this sample has very little left to teach." : work.d[l][j] > 0 ? "Positive: the sum should come down." : "Negative: the sum should go up."}</Say>
+            {table(["", "Output", "Target", "Error δ"], Array.from(out, (v, i) => [label(i), plain(v), plain(task === "multi" ? (i === sample.t ? 1 : 0) : sample.t), plain(work.d[l][i])]))}
           </>
         );
       }
@@ -167,10 +167,10 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
       const back = parts.reduce((s, [w, d]) => s + w * d, 0);
       return (
         <>
-          <Say><strong>{neuronName}</strong> takes its share of the blame. It collects the errors of the neurons it fed, through the same weights.</Say>
+          <Say><strong>{neuronName}</strong> collects the errors of the neurons it feeds, through the same weights. This is the chain rule.</Say>
           <Formula tex={sumTex("s", "", parts, null, back)} />
-          <Say>Then it multiplies by the slope of its activation at z = {plain(work.z[l][j])}. Where that curve is flat, no error gets through.</Say>
-          <Formula tex={`\\delta = s\\cdot ${net.act === "linear" ? "1" : "f'(z)"} = ${t(back, true)}\\cdot ${t(slope, true)} = \\mathbf{${t(work.d[l][j])}}`} />
+          <Say>Then it multiplies by the slope of its activation at z = {plain(work.z[l][j])}. Where that curve is flat, no gradient gets through.</Say>
+          <Formula tex={`\\begin{aligned}\\delta &= s\\cdot ${net.act === "linear" ? "1" : "f'(z)"}\\\\&= ${t(back, true)}\\cdot ${t(slope, true)} = \\mathbf{${t(work.d[l][j])}}\\end{aligned}`} />
           {table(["", "Slope", "Error δ"], Array.from(work.d[l], (v, i) => [label(i), plain(f.d(work.z[l][i])), plain(v)]))}
         </>
       );
@@ -185,9 +185,9 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
       const order = Array.from({ length: layer.from }, (_, i) => i).sort((a, b) => (layer.from > 20 ? Math.abs(work.a[l - 1][b]) - Math.abs(work.a[l - 1][a]) : a - b)).slice(0, 20);
       return (
         <>
-          <Say>Each weight moves against its gradient, which is the error δ of the neuron times the number that came in. The learning rate η = {setup.rate} keeps the move small. Here is one weight of <strong>{neuronName.toLowerCase().replace("the output", "the output")}</strong>.</Say>
+          <Say>Each weight moves against its gradient, which is the error δ of the neuron times the number that came in. The learning rate η = {setup.rate} keeps the move small. Here is one weight of <strong>{neuronName}</strong>.</Say>
           <Formula tex={`\\begin{aligned}w_{${big + 1}} &\\leftarrow w_{${big + 1}} - \\eta\\cdot\\delta\\cdot ${inName(big)}\\\\&= ${t(w)} - ${setup.rate}\\cdot ${t(d, true)}\\cdot ${t(work.a[l - 1][big], true)}\\\\&= \\mathbf{${t(w - setup.rate * g)}}\\end{aligned}`} />
-          <p className="mb-1.5 mt-4 text-[11px] text-zinc-500">{layer.from > 20 ? "The weights with the most ink on them" : "All the weights of this neuron"}. Click another neuron in the picture to see its weights.</p>
+          <p className="mb-1.5 mt-4 text-[11px] text-zinc-500">{layer.from > 20 ? "The weights of the darkest pixels" : "All weights of this neuron"}. Select another neuron in the network to see its weights.</p>
           <div className="max-h-[230px] overflow-y-auto [scrollbar-width:thin]">
             <table className="w-full text-xs">
               <thead className="sticky top-0 bg-white/95 dark:bg-[#141417]"><tr className="text-right text-[11px] text-zinc-500"><th className="pb-1.5 text-left font-normal">Weight</th><th className="pb-1.5 font-normal">Now</th><th className="pb-1.5 font-normal">Gradient</th><th className="pb-1.5 font-normal">New</th></tr></thead>
@@ -200,7 +200,7 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
               </tbody>
             </table>
           </div>
-          {setup.optimizer !== "sgd" && <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">This shows the plain rule. Your training uses a smarter one built on the same gradient; you chose it under Train.</p>}
+          {setup.optimizer !== "sgd" && <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">This shows plain SGD. Your optimiser, set under Training, builds on the same gradient.</p>}
         </>
       );
     }
@@ -209,9 +209,9 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
     const fell = trace.nextLoss < trace.loss;
     return (
       <>
-        <Say>With all its weights moved one small step, the network tries the same point again.</Say>
+        <Say>The same sample goes through again, with every weight moved one step.</Say>
         <div className="grid grid-cols-2 gap-2.5">
-          {([["Loss", trace.loss, trace.nextLoss], [task === "curve" ? "Answer" : `Chance of ${className(setup.data, task === "binary" ? 1 : k).toLowerCase()}`, out[k], now[k]]] as [string, number, number][]).map(([name, a, b]) => (
+          {([["Loss", trace.loss, trace.nextLoss], [task === "curve" ? "Prediction" : `P of ${className(setup.data, task === "binary" ? 1 : k)}`, out[k], now[k]]] as [string, number, number][]).map(([name, a, b]) => (
             <div key={name} className="apple-clay-surface rounded-2xl px-3.5 py-3">
               <p className="text-[11px] text-zinc-500">{name}</p>
               <p className="mt-1 text-xs tabular-nums text-zinc-600">{plain(a)}</p>
@@ -219,29 +219,29 @@ export const StepsPanel = memo(function StepsPanel({ setup, trace, steps, at, wa
             </div>
           ))}
         </div>
-        <Say>{Math.abs(trace.nextLoss - trace.loss) < 1e-6 ? "Nothing much changed: this point was already learned, or no error got through." : fell ? "A little less wrong. Training repeats this for every point, over and over. One trip through all the points is called an epoch." : "It got worse: the step was too long for this point. A lower learning rate would help."}</Say>
+        <Say>{Math.abs(trace.nextLoss - trace.loss) < 1e-6 ? "Almost no change: this sample was already learned, or no gradient got through." : fell ? "The loss went down. Training repeats this for every batch, and one pass over the training set is an epoch." : "The loss went up: the step overshot. A lower learning rate would help."}</Say>
       </>
     );
   };
 
   return (
     <>
-      <PanelTitle extra={<button type="button" onClick={onNext} className="glass-pill inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-zinc-700"><Shuffle className="h-3 w-3" /> Another {digits ? "digit" : "point"}</button>}>One {digits ? "digit" : "point"}, step by step</PanelTitle>
+      <PanelTitle extra={<button type="button" onClick={onNext} className="glass-pill inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-zinc-700"><Shuffle className="h-3 w-3" /> Next sample</button>}>Backpropagation trace</PanelTitle>
       {drawn && (
         <div className="mb-3">
-          <p className="mb-1.5 text-[11.5px] text-zinc-600">This is your own writing. Which digit did you mean?</p>
+          <p className="mb-1.5 text-[11.5px] text-zinc-600">This is your handwriting. Which digit is it?</p>
           <div className="grid grid-cols-10 gap-1">{Array.from({ length: 10 }, (_, d) => <button key={d} type="button" aria-pressed={sample.t === d} onClick={() => onTruth(d)} className={cn("h-8 cursor-pointer rounded-lg text-xs font-semibold", sample.t === d ? "apple-clay-blue text-white" : "apple-clay-surface text-zinc-800")}>{d}</button>)}</div>
         </div>
       )}
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => onAt(at - 1)} disabled={!at} aria-label="Step back" className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-700 disabled:cursor-default disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
-        <button type="button" onClick={() => onRun(!running)} className="apple-clay-primary inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full text-xs font-semibold text-primary-foreground">{running ? <><Pause className="h-3.5 w-3.5" /> Pause</> : <><Play className="h-3.5 w-3.5" /> {at === steps.length - 1 ? "Play again" : "Play the steps"}</>}</button>
+        <button type="button" onClick={() => onRun(!running)} className="apple-clay-primary inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full text-xs font-semibold text-primary-foreground">{running ? <><Pause className="h-3.5 w-3.5" /> Pause</> : <><Play className="h-3.5 w-3.5" /> {at === steps.length - 1 ? "Play again" : "Play all steps"}</>}</button>
         <button type="button" onClick={() => onAt(at + 1)} disabled={at === steps.length - 1} aria-label="Next step" className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-700 disabled:cursor-default disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
       </div>
       <div className="mt-3 flex gap-1" role="group" aria-label="Steps">
         {steps.map((s, i) => (
           <button key={i} type="button" onClick={() => onAt(i)} aria-label={`Step ${i + 1}: ${s.title}`} aria-current={i === at ? "step" : undefined} title={s.title} className="group flex-1 cursor-pointer py-1.5">
-            <span className={cn("block h-1.5 rounded-full transition-colors", i === at ? (s.phase === "backward" ? "bg-rose-500" : "bg-brand") : i < at ? "bg-zinc-400" : "bg-zinc-200 group-hover:bg-zinc-300")} />
+            <span className={cn("block h-1.5 rounded-full transition-colors", i === at ? (s.phase === "backward" ? "bg-violet-500" : "bg-brand") : i < at ? "bg-zinc-400" : "bg-zinc-200 group-hover:bg-zinc-300")} />
           </button>
         ))}
       </div>

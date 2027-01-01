@@ -340,6 +340,73 @@ export function classScores(counts: number[][]): ClassScore[] {
   });
 }
 
+export interface Roc { points: [falseAlarms: number, found: number][]; auc: number }
+/** The ROC curve for one class, from how sure the network is of it. Null when there is only one kind of sample. */
+export function rocOf(sure: ArrayLike<number>, yes: boolean[]): Roc | null {
+  const order = yes.map((_, i) => i).sort((a, b) => sure[b] - sure[a]);
+  const all = yes.filter(Boolean).length;
+  const none = yes.length - all;
+  if (!all || !none) return null;
+  const points: Roc["points"] = [[0, 0]];
+  let [hits, alarms, auc] = [0, 0, 0];
+  order.forEach((i, k) => {
+    if (yes[i]) hits++;
+    else alarms++;
+    // Samples with the same score cross the threshold together
+    if (k + 1 < order.length && sure[order[k + 1]] === sure[i]) return;
+    const [x, y] = [alarms / none, hits / all];
+    const [x0, y0] = points[points.length - 1];
+    auc += ((x - x0) * (y + y0)) / 2;
+    points.push([x, y]);
+  });
+  return { points, auc };
+}
+
+/** The samples as the last hidden layer gives them, seen along the two directions in which they vary most (PCA) */
+export function embed(net: Net, samples: Sample[]): { at: [number, number][]; held: number } {
+  const from = net.layers.length - 1;
+  const d = net.sizes[from];
+  const work = workFor(net);
+  const rows = samples.map((s) => {
+    forward(net, s.input, work);
+    return work.a[from].slice();
+  });
+  const mean = new Float64Array(d);
+  for (const r of rows) for (let i = 0; i < d; i++) mean[i] += r[i] / rows.length;
+  const spread = new Float64Array(d * d);
+  for (const r of rows) {
+    for (let i = 0; i < d; i++) r[i] -= mean[i];
+    for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) spread[i * d + j] += r[i] * r[j];
+  }
+  let total = 0;
+  for (let i = 0; i < d; i++) total += spread[i * d + i];
+  let held = 0;
+  const axes = [0, 1].map((k) => {
+    let v = Float64Array.from({ length: d }, (_, i) => Math.cos(i * 1.7 + k));
+    let size = 0;
+    // Two directions that vary almost equally take many turns to tell apart
+    for (let turn = 0; turn < (d > 40 ? 200 : 4000); turn++) {
+      const next = new Float64Array(d);
+      for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) next[i] += spread[i * d + j] * v[j];
+      size = Math.hypot(...next);
+      if (!(size > 1e-12 * Math.max(total, 1e-300))) return new Float64Array(d);
+      let moved = 0;
+      for (let i = 0; i < d; i++) {
+        next[i] /= size;
+        moved = Math.max(moved, Math.abs(next[i] - v[i]));
+      }
+      v = next;
+      if (moved < 1e-9) break;
+    }
+    for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) spread[i * d + j] -= size * v[i] * v[j];
+    held += size;
+    // Either sign is right; this one keeps the picture from flipping over while it trains
+    const side = rows.reduce((sum, r, i) => sum + (net.task === "multi" ? (samples[i].t === k ? 1 : 0) : samples[i].t) * r.reduce((a, q, j) => a + q * v[j], 0), 0);
+    return side < 0 ? v.map((q) => -q) : v;
+  });
+  return { at: rows.map((r) => axes.map((v) => r.reduce((a, q, j) => a + q * v[j], 0)) as [number, number]), held: total > 0 ? held / total : 0 };
+}
+
 /** What every neuron gives over the whole map: field[l][j] holds n × n values, bottom row first. A curve needs one row. */
 export function fieldOf(net: Net, features: FeatureId[], n: number): Float32Array[][] {
   const flat = net.task === "curve";
@@ -375,6 +442,8 @@ export interface Run {
   every: number;
   /** typical size of the gradient in each layer over the last epoch */
   pull: number[];
+  /** the same for every epoch so far */
+  flows: number[][];
   broken: boolean;
   rng: Rng;
   work: Work;
@@ -463,6 +532,7 @@ export function createRun(s: Setup): Run {
     marks: [{ epoch: 0, train: score(net, data.train, work), test: score(net, data.test, work) }],
     trail: [flatten(net)],
     pull: net.layers.map(() => 0),
+    flows: [],
     rng: seeded(s.seed * 31 + 3),
     order: Int32Array.from(data.train, (_, i) => i),
     grad: empty(net), first: empty(net), second: empty(net),
@@ -510,6 +580,7 @@ export function runEpoch(run: Run, s: Pick<Setup, "optimizer" | "rate" | "l2" | 
     return;
   }
   run.marks.push(mark);
+  run.flows.push(run.pull);
   if (run.epoch % run.every === 0) {
     run.trail.push(flatten(net));
     if (run.trail.length > TRAIL) {
