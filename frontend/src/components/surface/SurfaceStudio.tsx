@@ -2,27 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Box, Camera, Code2, Download, FileSpreadsheet, ImageDown, Link2, Maximize2, Minimize2, Minus, Mountain, Pause, Play, Plus, Printer, RotateCcw, RefreshCw, Sigma, X,
+  ArrowLeft, Box, Code2, Download, FileSpreadsheet, ImageDown, Link2, Maximize2, Minimize2, Minus, Mountain, Pause, Play, Plus, Printer, RotateCcw, RefreshCw, X,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { readEquationPhoto } from "@/components/math/EquationEditor";
 import { MathText } from "@/components/math/MathText";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
-import { math, toTex } from "@/lib/math/core";
+import { toTex } from "@/lib/math/core";
 import {
   findFeatures, pointFacts, readSurface, safeStep, sampleGrid, toCsv, toObj, toPython, toStl, totals, walkDown, type Domain, type Feature, type Method, type Surface, type Totals, type Walk,
 } from "@/lib/math/surface";
 import { useMathLab } from "@/lib/store";
 import { useInk } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { ContourMap, num, SliceChart } from "./charts";
+import { ContourMap, SliceChart } from "./charts";
 import { SURFACES } from "./library";
 import { cssGradient, PALETTES, stopsFor, tint, type ColorBy, type PaletteId } from "./palettes";
 import { AnalysePanel, DescentPanel, LibraryPanel, LookPanel, METHODS, type Run } from "./panels";
 import { createSurfaceView, type Look, type Marks, type Path, type SurfaceView, type ViewName } from "./scene";
-import { Frost, SEGMENTS, Segments } from "./parts";
+import { ChartCard, copyText, End, Frost, MathKeys, num, PhotoButton, save, SEGMENTS, Segments, type MathKey } from "./parts";
 
 const TABS = [
   { id: "library", label: "Surfaces" },
@@ -53,18 +52,6 @@ function fromLink(): { expr: string; domain: Domain; values: Record<string, numb
   return expr ? { expr, domain: { x: pair("x") ?? [-5, 5], y: pair("y") ?? [-5, 5] }, values } : null;
 }
 
-function save(data: BlobPart, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-const copy = (text: string, done: string) =>
-  navigator.clipboard?.writeText(text).then(() => toast.success(done), () => toast.error("Your browser did not allow copying"));
-
 const EXPORTS = [
   { id: "png", icon: ImageDown, name: "Picture", note: "PNG, at least twice screen size" },
   { id: "stl", icon: Printer, name: "3D print", note: "STL, a closed solid 100 mm wide" },
@@ -73,7 +60,7 @@ const EXPORTS = [
   { id: "python", icon: Code2, name: "Python code", note: "Copied, for NumPy and Matplotlib" },
 ];
 
-const KEYS: [string, string, number][] = [
+const KEYS: MathKey[] = [
   ["x", "x", 0], ["y", "y", 0], ["x²", "^2", 0], ["xⁿ", "^", 0], ["√", "sqrt()", 1], ["|x|", "abs()", 1], ["π", "pi", 0], ["e", "e", 0], ["sin", "sin()", 1], ["cos", "cos()", 1], ["tan", "tan()", 1], ["eˣ", "exp()", 1],
   ["ln", "log()", 1], ["tanh", "tanh()", 1], ["angle", "atan2(y, x)", 0], ["min", "min(, )", 3], ["max", "max(, )", 3], ["a", "a", 0],
 ];
@@ -332,12 +319,12 @@ export function SurfaceStudio() {
   const share = () => {
     const q = new URLSearchParams({ z: surface.expr, x: domain.x.join(), y: domain.y.join() });
     surface.letters.forEach((v, i) => q.set(v, String(+params[i].toPrecision(6))));
-    copy(`${window.location.origin}${window.location.pathname}#surface?${q}`, "Link copied. It opens this exact surface");
+    copyText(`${window.location.origin}${window.location.pathname}#surface?${q}`, "Link copied. It opens this exact surface");
   };
   const solid = () => sampleGrid(f, domain, 160);
   const runExport = (id: string) => {
     if (id === "png") picture();
-    if (id === "python") void copy(toPython(surface, params, domain), "Python code copied");
+    if (id === "python") void copyText(toPython(surface, params, domain), "Python code copied");
     if (id === "stl") save(toStl(solid()), `${file}.stl`, "model/stl");
     if (id === "obj") save(toObj(solid(), surface.expr), `${file}.obj`, "model/obj");
     if (id === "csv") save(toCsv(sampleGrid(f, domain, 100)), `${file}.csv`, "text/csv");
@@ -347,8 +334,6 @@ export function SurfaceStudio() {
   /* ------------------------------- input ------------------------------- */
 
   const input = useRef<HTMLInputElement>(null);
-  const photo = useRef<HTMLInputElement>(null);
-  const [reading, setReading] = useState(false);
   const type = (add: string, backBy: number) => {
     const el = input.current;
     const [a, b] = [el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length];
@@ -435,35 +420,8 @@ export function SurfaceStudio() {
                 className="h-full min-w-0 flex-1 bg-transparent px-2 font-mono text-base text-zinc-900 outline-none placeholder:text-zinc-400"
               />
               {text && <button type="button" onClick={() => { setText(""); setError("Type a formula with x and y, like x^2 - y^2."); input.current?.focus(); }} aria-label="Clear" title="Clear" className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 hover:text-zinc-900"><X className="h-4 w-4" /></button>}
-              <Popover>
-                <PopoverTrigger aria-label="Maths keys" title="Maths keys" className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-700"><Sigma className="h-4 w-4" /></PopoverTrigger>
-                <PopoverContent align="end" sideOffset={10} className="w-[272px] rounded-2xl p-3" onOpenAutoFocus={(e) => e.preventDefault()}>
-                  <div className="grid grid-cols-6 gap-1.5">
-                    {KEYS.map(([label, add, by]) => (
-                      <button key={label} type="button" title={add} onClick={() => type(add, by)} className="apple-clay-surface h-9 cursor-pointer rounded-lg text-[12px] font-medium text-zinc-800">{label}</button>
-                    ))}
-                  </div>
-                  <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">Any other letter, such as a or b, becomes a slider you can play.</p>
-                </PopoverContent>
-              </Popover>
-              <input
-                ref={photo} type="file" accept="image/*" className="hidden" aria-label="Photo of a formula"
-                onChange={async (e) => {
-                  const picked = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!picked) return;
-                  setReading(true);
-                  try {
-                    load(await readEquationPhoto(picked));
-                    toast.success("Formula read. Check it before you go on");
-                  } catch (err) {
-                    toast.error((err as Error).message || "Could not read the image");
-                  } finally {
-                    setReading(false);
-                  }
-                }}
-              />
-              <button type="button" disabled={reading} onClick={() => photo.current?.click()} aria-label="Read a formula from a photo" title="Read a formula from a photo" className="apple-clay-surface flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-700"><Camera className={cn("h-4 w-4", reading && "animate-pulse")} /></button>
+              <MathKeys keys={KEYS} note="Any other letter, such as a or b, becomes a slider you can play." onType={type} />
+              <PhotoButton onRead={load} />
             </div>
 
             <div className="mt-2.5 flex flex-col gap-x-6 gap-y-3 xl:flex-row xl:items-center">
@@ -569,24 +527,6 @@ export function SurfaceStudio() {
   );
 }
 
-function ChartCard({ title, note, dot, extra, className, children }: { title: string; note: React.ReactNode; dot?: string; extra?: React.ReactNode; className?: string; children: React.ReactNode }) {
-  return (
-    <section aria-label={title} className={cn("relative min-w-0", className)}>
-      <Frost className="apple-glass-card rounded-[22px]" />
-      <div className="relative p-4">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="brand-wordmark flex items-center gap-2 text-sm font-bold text-zinc-900">{dot && <span aria-hidden className="h-[3px] w-4 rounded-full" style={{ background: dot }} />}{title}</h2>
-            <p className="mt-0.5 truncate text-[11px] tabular-nums text-zinc-500">{note}</p>
-          </div>
-          {extra}
-        </div>
-        <div className="mt-3 h-[270px]">{children}</div>
-      </div>
-    </section>
-  );
-}
-
 /** Which part of the floor is drawn. */
 function Area({ domain, preset, onChange }: { domain: Domain; preset: number | null; onChange: (d: Domain) => void }) {
   return (
@@ -608,35 +548,5 @@ function Area({ domain, preset, onChange }: { domain: Domain; preset: number | n
         </div>
       ))}
     </div>
-  );
-}
-
-/** One end of a range. Takes sums such as 2*pi, and puts the old number back when the new one makes no sense. */
-function End({ label, value, ok, onChange }: { label: string; value: number; ok: (n: number) => boolean; onChange: (n: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    let n = NaN;
-    try {
-      n = Number(math.evaluate(draft.replace(/−/g, "-")));
-    } catch { /* not a number yet */ }
-    if (Number.isFinite(n) && Math.abs(n) <= 1e4 && ok(n)) {
-      if (n !== value) onChange(n);
-    } else toast.error("That range doesn't work. The first number must be the smaller one.");
-    setDraft(null);
-  };
-  return (
-    <input
-      aria-label={label}
-      inputMode="text"
-      value={draft ?? num(value)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") setDraft(null);
-      }}
-      className="h-8 w-14 rounded-lg border border-white/80 bg-zinc-200/40 text-center font-mono text-xs tabular-nums text-zinc-900 shadow-inner outline-none focus:border-brand/50 dark:border-white/10"
-    />
   );
 }

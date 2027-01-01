@@ -1,20 +1,12 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { contourLines, niceStep, sampleGrid, ticks, type Domain, type Feature, type Fn, type Grid } from "@/lib/math/surface";
 import { useInk } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { num } from "./parts";
 import { colorAt, stopsFor, tint as tintOf, type PaletteId, type RGB, type Tint } from "./palettes";
 import { arrow, symbol, type Path } from "./scene";
-
-/** A number short enough for a label, with a true minus sign. */
-export function num(v: number, digits = 4): string {
-  if (!Number.isFinite(v)) return "none";
-  const a = Math.abs(v);
-  if (a < 1e-9) return "0";
-  const s = a >= 1e6 || a < 1e-4 ? v.toExponential(2).replace("e+", "e") : String(+v.toPrecision(digits));
-  return s.replace(/-/g, "−");
-}
 
 function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -248,6 +240,128 @@ export const ContourMap = memo(function ContourMap({ grid, tint, stops, f, bands
 /* A cut through the surface                                           */
 /* ------------------------------------------------------------------ */
 
+interface LineChartProps {
+  f: (v: number) => number;
+  range: [number, number];
+  /** where on the line the point is */
+  here: number;
+  color: string;
+  /** what the line shows, for screen readers */
+  name: string;
+  /** the heights to fit; worked out from the line itself when left out */
+  low?: number;
+  high?: number;
+  tangent?: boolean;
+  dash?: string;
+  onHover: (v: number | null) => void;
+  onPick: (v: number) => void;
+}
+
+export const LineChart = memo(function LineChart({ f, range, here, color, name, low, high, tangent = true, dash, onHover, onPick }: LineChartProps) {
+  const [ref, { w, h }] = useSize<HTMLDivElement>();
+  const { dark, line } = useInk();
+  const id = useId();
+  const [from, to] = range;
+  const [least, most] = useMemo(() => {
+    if (low !== undefined && high !== undefined) return [low, high];
+    const v = Array.from({ length: 240 }, (_, i) => f(from + ((to - from) * (i + 0.5)) / 240)).filter(Number.isFinite).sort((a, b) => a - b);
+    if (!v.length) return [-1, 1];
+    // Leave out the last few points when they shoot off to a pole
+    const [a, b] = [v[Math.floor(v.length * 0.05)], v[Math.floor(v.length * 0.95)]];
+    const room = (b - a) * 1.5;
+    const [lo, hi] = [Math.max(v[0], a - room), Math.min(v[v.length - 1], b + room)];
+    return hi - lo > 1e-9 * (1 + Math.abs(hi)) ? [Math.min(lo, 0), Math.max(hi, 0)] : [Math.min(lo, 0) - 1, Math.max(lo, 0) + 1];
+  }, [f, from, to, low, high]);
+  const pad = (most - least) * 0.08;
+  const [lo, hi] = [least - pad, most + pad];
+  const L = 40, R = 10, T = 8, B = 22;
+  const X = (v: number) => L + ((v - from) / (to - from)) * (w - L - R);
+  const Y = (z: number) => T + ((hi - z) / (hi - lo)) * (h - T - B);
+
+  const curve = useMemo(() => {
+    if (!w) return { line: "", area: "" };
+    const N = Math.min(400, Math.round(w));
+    let path = "";
+    let area = "";
+    let run: string[] = [];
+    let prev = NaN;
+    const base = Y(Math.min(Math.max(0, lo), hi)).toFixed(1);
+    const close = () => {
+      if (run.length > 1) {
+        path += `M${run.join("L")}`;
+        area += `M${run[0].split(",")[0]},${base}L${run.join("L")}L${run[run.length - 1].split(",")[0]},${base}Z`;
+      }
+      run = [];
+    };
+    for (let i = 0; i <= N; i++) {
+      const v = from + ((to - from) * i) / N;
+      const z = f(v);
+      const jump = Math.abs(z - prev) > (hi - lo) * 1.5; // across a pole
+      if (!Number.isFinite(z) || jump) close();
+      if (Number.isFinite(z)) run.push(`${X(v).toFixed(1)},${Y(Math.min(Math.max(z, lo - (hi - lo)), hi + (hi - lo))).toFixed(1)}`);
+      prev = z;
+    }
+    close();
+    return { line: path, area };
+  }, [f, from, to, lo, hi, w, h]);
+
+  const z = f(here);
+  const e = (to - from) * 1e-5;
+  const slope = (f(here + e) - f(here - e)) / (2 * e);
+  // The tangent, drawn the same length on screen whatever its slope
+  const kx = (w - L - R) / (to - from);
+  const ky = (h - T - B) / (hi - lo);
+  const reach = 46 / Math.hypot(kx, slope * ky);
+  const where = (ev: { clientX: number; currentTarget: Element }) => {
+    const v = from + ((ev.clientX - ev.currentTarget.getBoundingClientRect().left - L) / (w - L - R)) * (to - from);
+    return v < from || v > to ? null : v;
+  };
+  return (
+    <div
+      ref={ref}
+      className="relative h-full w-full cursor-crosshair"
+      onPointerMove={(ev) => ev.pointerType !== "touch" && onHover(where(ev))}
+      onPointerLeave={() => onHover(null)}
+      onClick={(ev) => {
+        const v = where(ev);
+        if (v !== null) onPick(v);
+      }}
+    >
+      {w > 0 && (
+        <svg width={w} height={h} role="img" aria-label={`${name}. At ${num(here)} it is ${num(z)}`} className="absolute inset-0 block">
+          <defs>
+            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity={dark ? 0.26 : 0.16} />
+              <stop offset="1" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={`${id}-box`}><rect x={L} y={T} width={Math.max(0, w - L - R)} height={Math.max(0, h - T - B)} /></clipPath>
+          </defs>
+          <g className="fill-zinc-500 text-[10.5px] font-medium">
+            {ticks(least, most, 4).map((t) => (
+              <g key={t}>
+                <line x1={L} x2={w - R} y1={Y(t)} y2={Y(t)} stroke={line(t === 0 ? 0.16 : 0.06)} />
+                <text x={L - 7} y={Y(t)} textAnchor="end" dominantBaseline="central">{num(t)}</text>
+              </g>
+            ))}
+            {ticks(...range, w < 300 ? 4 : 6).map((t) => (
+              <text key={t} x={X(t)} y={h - 6} textAnchor="middle">{num(t)}</text>
+            ))}
+          </g>
+          <g clipPath={`url(#${id}-box)`}>
+            <path d={curve.area} fill={`url(#${id})`} />
+            <path d={curve.line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeDasharray={dash} />
+            {tangent && Number.isFinite(z) && Number.isFinite(slope) && (
+              <line x1={X(here - reach)} y1={Y(z - slope * reach)} x2={X(here + reach)} y2={Y(z + slope * reach)} className="stroke-zinc-900" strokeWidth="1.5" strokeDasharray="4 4" strokeLinecap="round" />
+            )}
+          </g>
+          <line x1={X(here)} x2={X(here)} y1={T} y2={h - B} stroke={line(0.22)} />
+          {Number.isFinite(z) && z >= lo && z <= hi && <circle cx={X(here)} cy={Y(z)} r="4.6" className="fill-zinc-900" stroke={dark ? "#000" : "#fff"} strokeWidth="2" />}
+        </svg>
+      )}
+    </div>
+  );
+});
+
 interface SliceProps {
   f: Fn;
   along: "x" | "y";
@@ -262,101 +376,12 @@ interface SliceProps {
   onPick: (v: number) => void;
 }
 
-export const SliceChart = memo(function SliceChart({ f, along, fixed, here, domain, low, high, onHover, onPick }: SliceProps) {
-  const [ref, { w, h }] = useSize<HTMLDivElement>();
-  const { dark, line } = useInk();
+export function SliceChart({ f, along, fixed, domain, ...rest }: SliceProps) {
+  const { dark } = useInk();
   const color = along === "x" ? (dark ? "#2997ff" : "#0071e3") : dark ? "#d98a1f" : "#c2620a";
-  const range = domain[along];
-  const pad = (high - low) * 0.08;
-  const [lo, hi] = [low - pad, high + pad];
-  const L = 40, R = 10, T = 8, B = 22;
-  const X = (v: number) => L + ((v - range[0]) / (range[1] - range[0])) * (w - L - R);
-  const Y = (z: number) => T + ((hi - z) / (hi - lo)) * (h - T - B);
-  const at = (v: number) => (along === "x" ? f(v, fixed) : f(fixed, v));
-
-  const curve = useMemo(() => {
-    if (!w) return { line: "", area: "" };
-    const N = Math.min(400, Math.round(w));
-    let path = "";
-    let area = "";
-    let run: string[] = [];
-    let prev = NaN;
-    const close = () => {
-      if (run.length > 1) {
-        path += `M${run.join("L")}`;
-        area += `M${run[0].split(",")[0]},${h - B}L${run.join("L")}L${run[run.length - 1].split(",")[0]},${h - B}Z`;
-      }
-      run = [];
-    };
-    for (let i = 0; i <= N; i++) {
-      const v = range[0] + ((range[1] - range[0]) * i) / N;
-      const z = along === "x" ? f(v, fixed) : f(fixed, v);
-      const jump = Math.abs(z - prev) > (hi - lo) * 1.5; // across a pole
-      if (!Number.isFinite(z) || jump) close();
-      if (Number.isFinite(z)) run.push(`${X(v).toFixed(1)},${Y(Math.min(Math.max(z, lo - (hi - lo)), hi + (hi - lo))).toFixed(1)}`);
-      prev = z;
-    }
-    close();
-    return { line: path, area };
-  }, [f, along, fixed, range, lo, hi, w, h]);
-
-  const z = at(here);
-  const e = (range[1] - range[0]) * 1e-5;
-  const slope = (at(here + e) - at(here - e)) / (2 * e);
-  // The tangent, drawn the same length on screen whatever its slope
-  const kx = (w - L - R) / (range[1] - range[0]);
-  const ky = (h - T - B) / (hi - lo);
-  const reach = 46 / Math.hypot(kx, slope * ky);
-  const where = (ev: { clientX: number; currentTarget: Element }) => {
-    const v = range[0] + ((ev.clientX - ev.currentTarget.getBoundingClientRect().left - L) / (w - L - R)) * (range[1] - range[0]);
-    return v < range[0] || v > range[1] ? null : v;
-  };
-  const id = `slice-${along}`;
-  return (
-    <div
-      ref={ref}
-      className="relative h-full w-full cursor-crosshair"
-      onPointerMove={(ev) => ev.pointerType !== "touch" && onHover(where(ev))}
-      onPointerLeave={() => onHover(null)}
-      onClick={(ev) => {
-        const v = where(ev);
-        if (v !== null) onPick(v);
-      }}
-    >
-      {w > 0 && (
-        <svg width={w} height={h} role="img" aria-label={`Height along ${along}. At ${along} = ${num(here)} it is ${num(z)}, with slope ${num(slope)}`} className="absolute inset-0 block">
-          <defs>
-            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor={color} stopOpacity={dark ? 0.26 : 0.16} />
-              <stop offset="1" stopColor={color} stopOpacity="0" />
-            </linearGradient>
-            <clipPath id={`${id}-box`}><rect x={L} y={T} width={Math.max(0, w - L - R)} height={Math.max(0, h - T - B)} /></clipPath>
-          </defs>
-          <g className="fill-zinc-500 text-[10.5px] font-medium">
-            {ticks(low, high, 4).map((t) => (
-              <g key={t}>
-                <line x1={L} x2={w - R} y1={Y(t)} y2={Y(t)} stroke={line(t === 0 ? 0.16 : 0.06)} />
-                <text x={L - 7} y={Y(t)} textAnchor="end" dominantBaseline="central">{num(t)}</text>
-              </g>
-            ))}
-            {ticks(...range, w < 300 ? 4 : 6).map((t) => (
-              <text key={t} x={X(t)} y={h - 6} textAnchor="middle">{num(t)}</text>
-            ))}
-          </g>
-          <g clipPath={`url(#${id}-box)`}>
-            <path d={curve.area} fill={`url(#${id})`} />
-            <path d={curve.line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
-            {Number.isFinite(z) && Number.isFinite(slope) && (
-              <line x1={X(here - reach)} y1={Y(z - slope * reach)} x2={X(here + reach)} y2={Y(z + slope * reach)} className="stroke-zinc-900" strokeWidth="1.5" strokeDasharray="4 4" strokeLinecap="round" />
-            )}
-          </g>
-          <line x1={X(here)} x2={X(here)} y1={T} y2={h - B} stroke={line(0.22)} />
-          {Number.isFinite(z) && z >= lo && z <= hi && <circle cx={X(here)} cy={Y(z)} r="4.6" className="fill-zinc-900" stroke={dark ? "#000" : "#fff"} strokeWidth="2" />}
-        </svg>
-      )}
-    </div>
-  );
-});
+  const cut = useCallback((v: number) => (along === "x" ? f(v, fixed) : f(fixed, v)), [f, along, fixed]);
+  return <LineChart f={cut} range={domain[along]} color={color} name={`Height along ${along}`} {...rest} />;
+}
 
 /** A small picture of a surface from above, for the library. */
 export const Thumb = memo(function Thumb({ f, palette, dark, className }: { f: Fn; palette: PaletteId; dark: boolean; className?: string }) {

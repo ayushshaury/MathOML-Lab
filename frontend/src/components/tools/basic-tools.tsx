@@ -5,7 +5,6 @@ import { ToolShell, SolveButton } from "@/components/math/ToolShell";
 import { ResultArea, useSolver } from "./algebra-tools";
 import { shapeSolution, coordinateGeometry, SHAPES } from "@/lib/math/geometry";
 import { analyzeSequence, evaluateTerm, sumSeries, seriesConvergence, type SequenceResult } from "@/lib/math/sequences";
-import { evaluateSteps } from "@/lib/math/algebra";
 import { ExampleChips } from "@/components/math/ToolShell";
 import { EquationEditor } from "@/components/math/EquationEditor";
 import { Label } from "@/components/ui/label";
@@ -13,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EXAMPLES } from "@/lib/tools";
-import { useMathLab } from "@/lib/store";
 
 /* ================================================================== */
 /* Geometry calculator                                                 */
@@ -216,65 +214,6 @@ export function SequencesTool() {
           {seqInfo?.nthTermTex && mode === "detect" && (
             <div className="rounded-lg bg-emerald-600/10 border border-emerald-600/30 p-3 text-sm">
               Detected: <strong>{seqInfo.title}</strong>
-            </div>
-          )}
-        </div>
-      }
-      resultPanel={<ResultArea solution={solution} loading={loading} />}
-    />
-  );
-}
-
-/* ================================================================== */
-/* Scientific calculator                                               */
-/* ================================================================== */
-
-export function CalculatorTool() {
-  const { pendingInput } = useMathLab();
-  const [input, setInput] = useState(pendingInput || "");
-  const [history, setHistory] = useState<{ q: string; a: string }[]>([]);
-  const { solution, loading, run } = useSolver();
-
-  const solve = () => {
-    if (!input.trim()) return;
-    run(() => {
-      const r = evaluateSteps(input);
-      if (!r.error && r.resultText) setHistory((h) => [{ q: input, a: r.resultText! }, ...h].slice(0, 10));
-      return r;
-    });
-  };
-
-  return (
-    <ToolShell
-      toolId="calculator"
-      inputPanel={
-        <div>
-          <EquationEditor
-            value={input}
-            onChange={setInput}
-            onEnter={solve}
-            label="Expression"
-            placeholder="e.g. sqrt(144) + 3^3"
-          />
-          <ExampleChips examples={EXAMPLES.calculator} onPick={setInput} />
-          <div className="mt-4">
-            <SolveButton onClick={solve} loading={loading} label="=" />
-          </div>
-          {history.length > 0 && (
-            <div className="mt-5">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground mb-2">History</p>
-              <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
-                {history.map((h, i) => (
-                  <button
-                    key={i}
-                    className="w-full text-left rounded-md px-2 py-1.5 hover:bg-accent transition-colors flex justify-between gap-2 font-mono text-sm"
-                    onClick={() => setInput(h.q)}
-                  >
-                    <span className="text-muted-foreground truncate">{h.q}</span>
-                    <span className="font-semibold shrink-0">= {h.a}</span>
-                  </button>
-                ))}
-              </div>
             </div>
           )}
         </div>

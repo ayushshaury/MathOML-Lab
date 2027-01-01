@@ -9,10 +9,10 @@ import { allPartials } from "@/lib/math/differentiate";
 import { readSurface, type Feature, type FeatureKind, type Fn, type Method, type PointFacts, type Surface, type Totals, type Walk } from "@/lib/math/surface";
 import { useInk } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { num, Thumb } from "./charts";
+import { Thumb } from "./charts";
 import { SURFACES, type SurfacePreset } from "./library";
 import { cssGradient, PALETTES, stopsFor, type ColorBy, type PaletteId } from "./palettes";
-import { PanelTitle, Rule, Segments, Toggle } from "./parts";
+import { num, PanelTitle, Rule, Segments, Toggle } from "./parts";
 import { symbol, type Look, type Style } from "./scene";
 import type { Detail } from "./SurfaceStudio";
 
@@ -66,7 +66,7 @@ const STYLES: { id: Style; label: string }[] = [{ id: "solid", label: "Solid" },
 const COLOR_BY: { id: ColorBy; label: string }[] = [{ id: "height", label: "Height" }, { id: "slope", label: "Steepness" }, { id: "curvature", label: "Curvature" }];
 const DETAILS: { id: Detail; label: string }[] = [{ id: "fast", label: "Fast" }, { id: "fine", label: "Fine" }, { id: "ultra", label: "Ultra" }];
 
-function Dial({ label, value, shown, ...range }: { label: string; value: number; shown: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
+export function Dial({ label, value, shown, ...range }: { label: string; value: number; shown: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
   const { onChange, ...rest } = range;
   return (
     <div className="py-1.5">
@@ -133,7 +133,7 @@ function KindMark({ kind }: { kind: FeatureKind }) {
   return <canvas ref={ref} width={36} height={36} aria-hidden className="h-[18px] w-[18px] shrink-0" />;
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+export function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-zinc-500">{label}</dt>

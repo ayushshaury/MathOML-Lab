@@ -117,38 +117,3 @@ function toTexSafe(s: string): string {
 function normalizeStr(s: string): string {
   return s.replace(/\s+/g, "").replace(/\*/g, "");
 }
-
-/** Evaluate an expression numerically (calculator mode). */
-export function evaluateSteps(input: string): Solution {
-  const steps: Solution["steps"] = [];
-  try {
-    const node = parseExpr(input);
-    const tex = toTex(node);
-    let value: unknown;
-    try {
-      value = node.evaluate();
-    } catch {
-      throw new Error("The expression contains unknown variables, so it cannot be evaluated to a number.");
-    }
-    steps.push({ title: "Expression", math: tex });
-    let resultTex: string;
-    if (typeof value === "number") {
-      resultTex = Number.isInteger(value) ? String(value) : `\\approx ${Number(value.toPrecision(12))}`;
-      steps.push({
-        title: "Evaluate using standard order of operations (PEMDAS)",
-        explanation: "Brackets first, then powers, then multiplication/division, finally addition/subtraction.",
-        math: `${tex} = ${resultTex}`,
-      });
-    } else if (value && typeof value === "object" && "re" in (value as object)) {
-      const c = value as { re: number; im: number };
-      resultTex = `${c.re} ${c.im >= 0 ? "+" : "-"} ${Math.abs(c.im)}\\,i`;
-      steps.push({ title: "Complex result", math: `${tex} = ${resultTex}` });
-    } else {
-      resultTex = String(value);
-      steps.push({ title: "Result", math: `${tex} = ${resultTex}` });
-    }
-    return { title: "Evaluation", resultTex, resultText: String(value), steps };
-  } catch (e) {
-    return { title: "Evaluation", steps: [], error: (e as Error).message };
-  }
-}

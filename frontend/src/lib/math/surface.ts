@@ -92,6 +92,29 @@ function fail(what: string): never {
   throw new Error(`unsupported: ${what}`);
 }
 
+/** Turns a parsed formula into a fast function of up to two letters; every other letter comes from the list p. */
+export function compileNode(node: MathNode, own: string[], letters: string[]): (p: number[]) => Fn {
+  try {
+    const body = write(node as AnyNode, (v) => (own.includes(v) ? `v${own.indexOf(v)}` : `p[${letters.indexOf(v)}]`), false);
+    const f = new Function("H", "v0", "v1", "p", `"use strict";return +(${body});`) as (h: typeof HELPERS, a: number, b: number, p: number[]) => number;
+    f(HELPERS, 0.5, 0.5, letters.map(() => 1));
+    return (p) => (a, b) => f(HELPERS, a, b, p);
+  } catch {
+    // Anything unusual still works, through the slower general evaluator
+    const slow = compileFn(node.toString(), [...own, ...letters]);
+    return (p) => (a, b) => slow(...[a, b].slice(0, own.length), ...p);
+  }
+}
+
+/** The formula as NumPy code, or an empty string when it uses something NumPy lacks. */
+export function pythonOf(node: MathNode, name: (letter: string) => string = (v) => v): string {
+  try {
+    return write(node as AnyNode, name, true);
+  } catch {
+    return "";
+  }
+}
+
 /** Reads a formula. Returns a message for the visitor when it cannot be drawn. */
 export function readSurface(raw: string): Surface | { error: string } {
   const expr = preprocess(raw).replace(/^(z|f\s*\(\s*x\s*,\s*y\s*\))\s*=(?!=)/i, "").trim();
@@ -108,20 +131,7 @@ export function readSurface(raw: string): Surface | { error: string } {
   const letters = [...all].filter((v) => v !== "x" && v !== "y").sort();
   if (letters.length > 5) return { error: "Use at most five letters besides x and y." };
 
-  let python = "";
-  try {
-    python = write(node, (v) => v, true);
-  } catch { /* offered only when it can be written */ }
-  try {
-    const body = write(node, (v) => (v === "x" || v === "y" ? v : `p[${letters.indexOf(v)}]`), false);
-    const f = new Function("H", "x", "y", "p", `"use strict";return +(${body});`) as (h: typeof HELPERS, x: number, y: number, p: number[]) => number;
-    f(HELPERS, 0.5, 0.5, letters.map(() => 1));
-    return { expr, letters, python, at: (p) => (x, y) => f(HELPERS, x, y, p) };
-  } catch {
-    // Anything unusual still works, through the slower general evaluator
-    const slow = compileFn(expr, ["x", "y", ...letters]);
-    return { expr, letters, python, at: (p) => (x, y) => slow(x, y, ...p) };
-  }
+  return { expr, letters, python: pythonOf(node), at: compileNode(node, ["x", "y"], letters) };
 }
 
 /* ------------------------------------------------------------------ */

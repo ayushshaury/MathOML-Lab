@@ -117,12 +117,12 @@ const TOOL_COMPONENTS: Record<string, React.ComponentType> = {
   "trig-solver": dynamic(() => import("@/components/tools/advanced-tools").then((m) => m.TrigSolverTool), { loading }),
   geometry: dynamic(() => import("@/components/tools/basic-tools").then((m) => m.GeometryTool), { loading }),
   sequences: dynamic(() => import("@/components/tools/basic-tools").then((m) => m.SequencesTool), { loading }),
-  calculator: dynamic(() => import("@/components/tools/basic-tools").then((m) => m.CalculatorTool), { loading }),
+  calculator: dynamic(() => import("@/components/calculator/CalculatorStudio").then((m) => m.CalculatorStudio), { loading }),
   statistics: dynamic(() => import("@/components/tools/stats-tools").then((m) => m.StatisticsTool), { loading }),
   probability: dynamic(() => import("@/components/tools/stats-tools").then((m) => m.ProbabilityTool), { loading }),
   regression: dynamic(() => import("@/components/tools/stats-tools").then((m) => m.RegressionTool), { loading }),
   hypothesis: dynamic(() => import("@/components/tools/stats-tools").then((m) => m.HypothesisTool), { loading }),
-  "graph-2d": dynamic(() => import("@/components/tools/graph-tools").then((m) => m.Graph2DTool), { loading }),
+  "graph-2d": dynamic(() => import("@/components/graph/GraphStudio").then((m) => m.GraphStudio), { loading }),
   "graph-3d": dynamic(() => import("@/components/surface/SurfaceStudio").then((m) => m.SurfaceStudio), { loading }),
   "image-to-equation": dynamic(() => import("@/components/tools/image-tool").then((m) => m.ImageToEquationTool), { loading }),
   "ml-arena": dynamic(() => import("@/components/tools/ml-arena-tool").then((m) => m.MLArenaTool), { loading }),
@@ -513,7 +513,7 @@ function TopBar({
       <div
         className={cn(
           "apple-glass-bar pointer-events-auto relative grid h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] px-2 md:grid-cols-[minmax(0,1fr)_minmax(200px,340px)_minmax(0,1fr)] md:gap-5",
-          view === "home" || view === "graph-3d" ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
+          ["home", "graph-2d", "graph-3d", "calculator"].includes(view) ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
         )}
       >
         <div className="flex min-w-0 items-center gap-1.5">
@@ -1491,9 +1491,11 @@ export default function Page() {
     return () => document.removeEventListener("keydown", down);
   }, []);
 
-  // A link shared from the 3D Surface Plotter opens it straight away
+  // A link shared from one of the graphing tools opens it straight away
   useEffect(() => {
-    if (window.location.hash.startsWith("#surface?")) useMathLab.getState().openTool("graph-3d");
+    const { hash } = window.location;
+    if (hash.startsWith("#surface?")) useMathLab.getState().openTool("graph-3d");
+    if (hash.startsWith("#graph?")) useMathLab.getState().openTool("graph-2d");
   }, []);
 
   useEffect(() => {
