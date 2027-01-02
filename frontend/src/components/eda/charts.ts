@@ -68,8 +68,8 @@ export const FORMS = [
   { id: "rose", label: "Cycle", group: "Over time", about: "The days of a week, the months of a year or the hours of a day, in a circle", x: ["Date", "date"], y: N("Value"), options: ["agg", "cycle", "scale"] },
   { id: "calendar", label: "Calendar", group: "Over time", about: "One cell for each day of the last year", x: ["Date", "date"], y: N("Value"), options: ["agg", "scale"] },
   { id: "correlation_heatmap", label: "Correlation matrix", group: "Many columns", about: "Every pair of numbers at once", rows: 3, options: ["corr"] },
-  { id: "pairplot", label: "Pair plot", group: "Many columns", about: "A scatter for every pair, with their correlations", multi: "number", color: "any", options: ["marker", "scale"] },
-  { id: "parcoords", label: "Parallel coordinates", group: "Many columns", about: "Each row is a line. Drag along an axis to filter", multi: "number", color: "any", options: ["scale"] },
+  { id: "pairplot", label: "Pair plot", group: "Many columns", about: "A scatter for every pair, with their correlations", multi: "number", color: "any", options: ["marker", "scale", "trim"] },
+  { id: "parcoords", label: "Parallel coordinates", group: "Many columns", about: "Each row is a line. Drag along an axis to filter", multi: "number", color: "any", options: ["scale", "trim"] },
   { id: "missing", label: "Missing values", group: "Many columns", about: "Empty cells in each column" },
   { id: "scatter3d", label: "3D scatter", group: "3D", about: "Three numbers in space", x: N("X"), y: N("Y"), z: N("Z"), color: "any", options: ["plane", "shadows", "marker", "scale", "trim", "play"] },
   { id: "bubble3d", label: "3D bubble", group: "3D", about: "A fourth number as size", x: N("X"), y: N("Y"), z: N("Z"), size: N("Size"), color: "any", options: ["shadows", "scale", "trim", "play"] },
@@ -203,12 +203,18 @@ export function stagesOf(rows: DataRow[], profile: DatasetProfile, name: string)
 
 interface More { /** lighter, for many charts on one page */ plain?: boolean; narrow?: boolean; only?: ((row: number) => boolean) | null }
 
+/** The number columns a chart shows, by which a row can be far off */
+export function nearBy(cfg: PlotlyChartConfig): string[] {
+  const f = formOf(cfg.chartType);
+  return [...([["xCol", f.x], ["yCol", f.y], ["zCol", f.z], ["sizeCol", f.size]] as const).filter(([, slot]) => slot?.[1] === "number").map(([k]) => cfg[k]), ...(f.multi === "number" ? cfg.multiCols.slice(0, cfg.chartType === "pairplot" ? 6 : 9) : [])];
+}
+
 const kept = new WeakMap<DataRow[], Map<string, { rows: DataRow[]; index: number[] } | null>>();
 /** The rows without those more than four times the middle half's width away from it, in any number the chart shows. null when there are none. */
 export function nearRows(rows: DataRow[], cfg: PlotlyChartConfig): { rows: DataRow[]; index: number[] } | null {
   const f = formOf(cfg.chartType);
   if (!f.options?.includes("trim")) return null;
-  const columns = ([["xCol", f.x], ["yCol", f.y], ["zCol", f.z], ["sizeCol", f.size]] as const).filter(([, slot]) => slot?.[1] === "number").map(([k]) => cfg[k]);
+  const columns = nearBy(cfg);
   const known = kept.get(rows) ?? new Map<string, { rows: DataRow[]; index: number[] } | null>();
   kept.set(rows, known);
   const key = columns.join("\0");

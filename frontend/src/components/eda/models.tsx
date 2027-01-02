@@ -9,6 +9,7 @@ import { aucOf, MAIN, MODELS, type ModelId, type ShownTree } from "@/lib/math/ed
 import { finite, histogram, linksOf, lineFit, meanOf, quantile, sdOf, sorted } from "@/lib/math/eda-stats";
 import { cn } from "@/lib/utils";
 import { Chips, EMPTY, Facts, many, nice, Pick, pText, share, Slide, TD, TH, TR, useChoice, useJob, Waiting, type Work } from "./bits";
+import { brief } from "./chart-kit";
 import { Key } from "./overview";
 import { along, Card, cellAxes, fade, inkOn, onCells, Plot, useLook, type Look } from "./plot";
 
@@ -265,6 +266,7 @@ function Effects({ effects, chance, look }: { effects: Explained["effects"]; cha
   const made = useMemo(() => {
     const across = effects.length > 4 ? 3 : Math.min(effects.length, 2);
     const down = Math.ceil(effects.length / across);
+    const names = brief(effects.map((e) => e.from), across === 3 ? 18 : 30);
     const layout: Record<string, unknown> = { margin: { l: 44, r: 8, t: 6, b: 36 } };
     const ends = effects.flatMap((e) => e.mean).reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
     const pad = (ends[1] - ends[0]) * 0.25 || 1;
@@ -273,7 +275,7 @@ function Effects({ effects, chance, look }: { effects: Explained["effects"]; cha
       const k = i ? String(i + 1) : "";
       const text = e.at.length > 0 && typeof e.at[0] === "string";
       // One scale for all, so that a flat line really means little effect
-      layout[`xaxis${k}`] = { domain: [(c + (c ? 0.03 : 0)) / across, (c + 0.97) / across], anchor: `y${k}`, title: e.from, ...(text && { type: "category" }), nticks: 5 };
+      layout[`xaxis${k}`] = { domain: [(c + (c ? 0.03 : 0)) / across, (c + 0.97) / across], anchor: `y${k}`, title: names[i], ...(text && { type: "category" }), nticks: 5 };
       const gap = down > 1 ? 0.2 : 0; // for the names under each row of charts
       const tall = (1 - gap * (down - 1)) / down;
       layout[`yaxis${k}`] = { domain: [Math.max(1 - r * (tall + gap) - tall, 0), 1 - r * (tall + gap)], anchor: `x${k}`, range: [ends[0] - pad, ends[1] + pad], showticklabels: c === 0, ...(chance && { tickformat: ".0%" }) };
@@ -309,13 +311,13 @@ function Shapley({ shap, index, chance, target, look }: { shap: Explained["shap"
     });
     return {
       dots, data: [{ type: "scattergl", mode: "markers", x: dots.map((d) => d.x), y: dots.map((d) => d.y), text: dots.map((d) => d.v), customdata: dots.map((d) => shap.from[d.c]), marker: { size: dots.map((d) => (d.i === at ? 10 : 6)), color: dots.map((d) => (Number.isNaN(d.h) ? look.quiet : along([look.sides[4], look.ink.dark ? "#7a5cc7" : "#8b7fd6", look.sides[0]], d.h))), line: { width: dots.map((d) => (d.i === at ? 2 : 0)), color: look.ink.strong } }, hovertemplate: `%{customdata}: %{text}<br>moves it by %{x${chance ? ":+.1%" : ":+.4g"}}<extra></extra>` }],
-      layout: { margin: { l: 112, r: 10, t: 4, b: 36 }, xaxis: { title: chance ? `Change in the chance of ${chance}` : `Change in ${target}`, ...(chance && { tickformat: "+.0%" }) }, yaxis: { tickvals: order.map((_, k) => order.length - 1 - k), ticktext: order.map((o) => o.from), range: [-0.6, order.length - 0.4], showgrid: false, zeroline: false } },
+      layout: { margin: { l: 112, r: 10, t: 4, b: 36 }, xaxis: { title: chance ? `Change in the chance of ${chance}` : `Change in ${target}`, ...(chance && { tickformat: "+.0%" }) }, yaxis: { tickvals: order.map((_, k) => order.length - 1 - k), ticktext: brief(order.map((o) => o.from)), range: [-0.6, order.length - 0.4], showgrid: false, zeroline: false } },
     };
   }, [shap, order, at, chance, target, look]);
   const row = shap.rows[at];
   const place = nice((index ? index[row.row] : row.row) + 1, 9);
   const steps = useMemo(() => {
-    const parts = shap.from.map((from, c) => ({ name: `${from} = ${row.values[c]}`, v: row.parts[c] })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+    const parts = brief(shap.from).map((from, c) => ({ name: `${from} = ${row.values[c]}`, v: row.parts[c] })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
     const shown = parts.slice(0, 8);
     const rest = parts.slice(8).reduce((s, p) => s + p.v, 0);
     return parts.length > 8 ? [...shown, { name: parts.length === 9 ? parts[8].name : `${parts.length - 8} others`, v: rest }] : shown;

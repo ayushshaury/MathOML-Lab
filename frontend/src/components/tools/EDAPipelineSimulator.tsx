@@ -337,7 +337,7 @@ export function EDAPipelineSimulator({
           </span>
           <p className="text-xs text-zinc-500 leading-relaxed">
             {animStage === 0 &&
-              `Scanned ${columnName}: detected ${rawStats.missingCount} missing entries and skewness of ${rawStats.skewness}.`}
+              `Scanned ${columnName}: detected ${rawStats.missingCount} missing entries and skewness of ${rawStats.skewness.toFixed(2)}.`}
             {animStage === 1 &&
               `Q1 = ${rawStats.q1}, Q3 = ${rawStats.q3}, IQR = ${rawStats.iqr}. Fences set at [${rawStats.lowerBound}, ${rawStats.upperBound}].`}
             {animStage === 2 &&

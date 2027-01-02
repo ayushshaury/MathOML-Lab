@@ -10,6 +10,7 @@ import { STEPS } from "@/lib/math/eda-time";
 import { cn } from "@/lib/utils";
 import { ACTION, Chips, EMPTY, INPUT, many, Pick, Slide, type Work } from "./bits";
 import { chartSpec, columnsFor, fitted, formOf, FORMS, FRESH, missingFor, nearRows, NONE, playable, SCALE_NAMES, stagesOf, stageText, type Option, type PlotlyChartConfig, type PlotlyChartType } from "./charts";
+import { noteOf } from "./chart-kit";
 import { chartPython } from "./export";
 import { Card, Plot, useLook } from "./plot";
 
@@ -46,7 +47,7 @@ export function ideas(profile: DatasetProfile): { title: string; cfg: Partial<Pl
   if (date && main) out.push({ title: `${main} through the week`, cfg: { chartType: "rose", xCol: date, yCol: main } });
   if (main && label) out.push({ title: `${main} by ${label}`, cfg: { chartType: "raincloud", xCol: main, colorCol: label } });
   if (labels.length > 1 && main) out.push({ title: `${main} by ${labels[0]} and ${labels[1]}`, cfg: { chartType: "heatmap", xCol: labels[0], yCol: labels[1], zCol: main } });
-  if (numbers.length > 2) out.push({ title: "Every pair at once", cfg: { chartType: "pairplot", multiCols: [...new Set([pair?.colA, pair?.colB, main, ...numbers])].filter((n): n is string => Boolean(n)).slice(0, 4), colorCol: label ?? NONE } });
+  if (numbers.length > 2) out.push({ title: "Every pair at once", cfg: { chartType: "pairplot", multiCols: [...new Set([pair?.colA, pair?.colB, main, ...numbers])].filter((n): n is string => Boolean(n)).slice(0, 4), colorCol: label ?? NONE, trim: true } });
   if (pair && profile.rowCount > 400) out.push({ title: "Where rows crowd together", cfg: { chartType: "density3d", xCol: pair.colA, yCol: pair.colB } });
   const third = numbers.find((n) => n !== pair?.colA && n !== pair?.colB);
   if (pair && third) out.push({ title: "Three numbers in space", cfg: { chartType: "scatter3d", xCol: pair.colA, yCol: pair.colB, zCol: third, colorCol: label ?? NONE, shadows: true, trim: true } });
@@ -138,7 +139,7 @@ export function Builder({ work, chart, onChart, pins, onPins, onView }: Props) {
         </Card>
 
         <Card
-          title={`${spec?.title ?? form.label}${stages && now !== null ? `, ${stageText(stages, now)}` : ""}`} note={spec?.data.length ? spec.note ?? form.about : form.about}
+          title={`${spec?.title ?? form.label}${stages && now !== null ? `, ${stageText(stages, now)}` : ""}`} note={(spec?.data.length && noteOf(spec)) || form.about}
           height="h-[420px] sm:h-[500px] xl:h-auto xl:flex-1"
           extra={(
             <div className="flex flex-wrap items-center gap-2">
@@ -227,7 +228,7 @@ function Pinned({ work, cfg, onOpen, onRemove }: { work: Work; cfg: PlotlyChartC
     return missingFor(now.chartType, work.profile) ? null : chartSpec(work.rows, work.profile, now, look, { plain: true });
   }, [cfg, work, look]);
   return (
-    <Card title={spec?.title ?? formOf(cfg.chartType).label} note={spec?.note} height="h-[260px]" extra={<div className="flex gap-3 text-[11.5px] font-semibold"><button type="button" onClick={onOpen} className="cursor-pointer text-brand">Edit</button><button type="button" onClick={onRemove} className="cursor-pointer text-zinc-500 hover:text-zinc-900">Remove</button></div>}>
+    <Card title={spec?.title ?? formOf(cfg.chartType).label} note={spec ? noteOf(spec) : undefined} height="h-[260px]" extra={<div className="flex gap-3 text-[11.5px] font-semibold"><button type="button" onClick={onOpen} className="cursor-pointer text-brand">Edit</button><button type="button" onClick={onRemove} className="cursor-pointer text-zinc-500 hover:text-zinc-900">Remove</button></div>}>
       {spec?.data.length ? <Plot data={spec.data} layout={spec.layout as Record<string, unknown>} label={spec.title} /> : <p className={EMPTY}>{spec?.warning ?? "The table no longer has the columns for this chart."}</p>}
     </Card>
   );

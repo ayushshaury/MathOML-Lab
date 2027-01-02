@@ -7,32 +7,95 @@ const DAY = 86_400_000;
 /* Dates                                                               */
 /* ------------------------------------------------------------------ */
 
-const SLASHED = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(.*)$/;
+const NUMBERS = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?=$|[\sT,])(.*)$/;
+const YEAR_FIRST = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?!\d)(.*)$/;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const NAME = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+/** 15 Aug 2024 and 15-Aug-24, Aug 15, 2024, and Aug 2024 or Aug-24 for a month */
+const DAY_NAME = new RegExp(`^(\\d{1,2})(?:st|nd|rd|th)?[-\\s/.]*${NAME}\\.?[-\\s/,.']*(\\d{4}|\\d{2})(?=$|[\\sT,])(.*)$`, "i");
+const NAME_DAY = new RegExp(`^${NAME}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})(?=$|[\\sT,])(.*)$`, "i");
+const NAME_YEAR = new RegExp(`^${NAME}\\.?(?:[-\\s/,]+(\\d{4})|[-'](\\d{2}))$`, "i");
 
-/** Reads a whole column of dates at once: 03/04/2024 alone could be March or April, but a 13 anywhere in the column settles it. */
-export function readDates(values: readonly unknown[]): Float64Array {
-  let [dayFirst, monthFirst] = [0, 0];
-  for (const v of values) {
-    const m = typeof v === "string" ? SLASHED.exec(v.trim()) : null;
-    if (!m) continue;
-    if (+m[1] > 12) dayFirst++;
-    if (+m[2] > 12) monthFirst++;
+/** The time of day in milliseconds, also where it is written as 1:42 PM */
+function clockOf(text: string): number {
+  const m = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:([ap])\.?m)?/i.exec(text);
+  if (!m) return 0;
+  const hour = m[4] ? (+m[1] % 12) + (m[4].toLowerCase() === "p" ? 12 : 0) : +m[1];
+  return hour * 3_600_000 + +m[2] * 60_000 + +(m[3] ?? 0) * 1000;
+}
+
+const monthOf = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+/** The parts of a date in milliseconds, or NaN for a day that does not exist, such as the 31st of February */
+function dateOf(year: number, month: number, day: number, clock = ""): number {
+  const full = year < 70 ? 2000 + year : year < 100 ? 1900 + year : year;
+  if (full < 1000 || month < 1 || month > 12 || day < 1 || day > (day > 28 ? new Date(Date.UTC(full, month, 0)).getUTCDate() : 28)) return NaN;
+  return Date.UTC(full, month - 1, day) + (clock ? clockOf(clock) : 0);
+}
+
+/** One date in milliseconds, with the time as it is written whatever the time zone, or NaN */
+export function readDate(text: string, dayFirst: boolean): number {
+  const t = text.trim();
+  let m: RegExpExecArray | null;
+  if (/^\d/.test(t)) {
+    if ((m = YEAR_FIRST.exec(t))) return dateOf(+m[1], +m[2], +(m[3] ?? 1), m[4]);
+    // 1.2.24 is more often a version than a date
+    if ((m = NUMBERS.exec(t)) && (m[2] !== "." || m[4].length === 4)) return dayFirst ? dateOf(+m[4], +m[3], +m[1], m[5]) : dateOf(+m[4], +m[1], +m[3], m[5]);
   }
+  const s = t.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+(?=\S)/i, "");
+  if ((m = DAY_NAME.exec(s))) return dateOf(+m[3], monthOf(m[2]), +m[1], m[4]);
+  if ((m = NAME_DAY.exec(s))) return dateOf(+m[3], monthOf(m[1]), +m[2], m[4]);
+  if ((m = NAME_YEAR.exec(s))) return dateOf(+(m[2] ?? m[3]), monthOf(m[1]), 1);
+  return NaN;
+}
+
+/** Whether 03/04/2024 is the 3rd of April in this column. A 13 in one of the two places settles it. */
+export function isDayFirst(values: readonly unknown[]): boolean {
+  const parts: number[][] = [];
+  let [first, second] = [0, 0];
+  for (const v of values) {
+    const m = typeof v === "string" ? NUMBERS.exec(v.trim()) : null;
+    if (!m) continue;
+    const [one, two] = [+m[1], +m[3]];
+    if (one > 12) first++;
+    if (two > 12) second++;
+    if (!first && !second) parts.push([one, two, +m[4]]);
+  }
+  if (first !== second) return first > second;
+  if (parts.length < 3) return false;
+  // In a file with one row for each month, the day is 1 throughout. Any other number that never changes is the month.
+  const [same0, same1] = [0, 1].map((k) => parts.every((p) => p[k] === parts[0][k]));
+  if (same0 !== same1) return same0 ? parts[0][0] === 1 : parts[0][1] !== 1;
+  // Rows mostly run forward in time
+  const back = (day: number) => parts.reduce((n, p, i) => { const order = (q: number[]) => q[2] * 400 + q[1 - day] * 32 + q[day]; return n + Number(i > 0 && order(p) < order(parts[i - 1])); }, 0);
+  return back(0) < back(1);
+}
+
+/** Reads a whole column of dates at once, because one of them alone can be unclear */
+export function readDates(values: readonly unknown[]): Float64Array {
+  const dayFirst = isDayFirst(values);
+  const read = (v: string): number => {
+    const t = readDate(v, dayFirst);
+    if (Number.isFinite(t) || !/\d{4}/.test(v)) return t;
+    // Anything else that the browser can read, as the clock on the wall shows it
+    const d = new Date(v.trim());
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+  };
+  // A day often comes back in many rows
+  const known = new Map<string, number>();
   return Float64Array.from(values, (v) => {
     if (typeof v !== "string") return NaN;
-    const s = v.trim();
-    const iso = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
-    if (iso) return Date.UTC(+iso[1], +iso[2] - 1, +(iso[3] ?? 1), +(iso[4] ?? 0), +(iso[5] ?? 0), +(iso[6] ?? 0));
-    const m = SLASHED.exec(s);
-    if (m) {
-      const year = m[3].length === 2 ? 2000 + +m[3] - (+m[3] > 69 ? 100 : 0) : +m[3];
-      const [day, month] = dayFirst > monthFirst ? [+m[1], +m[2]] : [+m[2], +m[1]];
-      if (month > 12 || day > 31) return NaN;
-      const clock = /(\d{1,2}):(\d{2})/.exec(m[4]);
-      return Date.UTC(year, month - 1, day, +(clock?.[1] ?? 0), +(clock?.[2] ?? 0));
-    }
-    return Date.parse(s);
+    let t = known.get(v);
+    if (t === undefined) known.set(v, (t = read(v)));
+    return t;
   });
+}
+
+/** What pandas has to be told to read a column of dates as this studio does, or nothing */
+export function pandasDates(values: readonly unknown[]): string {
+  const texts = values.filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  const share = (test: (v: string) => boolean) => texts.filter(test).length / (texts.length || 1);
+  if (share((v) => NUMBERS.test(v.trim())) >= 0.85 && isDayFirst(texts)) return "dayfirst=True";
+  return share((v) => /^[a-z]{3}-\d{2}$/i.test(v.trim()) && NAME_YEAR.test(v.trim())) >= 0.85 ? 'format="%b-%y"' : "";
 }
 
 /* ------------------------------------------------------------------ */
@@ -228,12 +291,16 @@ export function tamed(v: number[], period: number): number[] {
 
 interface State { level: number; slope: number; season: number[]; errors: number[]; fitted: number[] }
 
-/** Holt and Winters' exponential smoothing with a trend that slowly levels off, and a season that is added on */
+/** Holt and Winters' exponential smoothing with a trend that slowly levels off, and a season that is added on. Without a trend, b is 0. */
 function run(v: number[], m: number, [a, b, g, d]: number[]): State {
   const first = v.slice(0, m);
   const second = v.slice(m, 2 * m);
-  let level = m > 1 ? meanOf(first) : v[0];
-  let slope = m > 1 ? (meanOf(second) - level) / m : v[1] - v[0];
+  // Without a season it starts from the first ten values, because one or two alone can lie anywhere
+  const start = v.slice(0, 10);
+  const middle = (start.length - 1) / 2;
+  let level = meanOf(m > 1 ? first : start);
+  let slope = b === 0 ? 0 : m > 1 ? (meanOf(second) - level) / m : start.reduce((t, x, i) => t + (i - middle) * (x - level), 0) / (start.reduce((t, _, i) => t + (i - middle) ** 2, 0) || 1);
+  if (m === 1) level -= slope * (middle + 1);
   const season = m > 1 ? first.map((x, i) => (x - level + (second[i] - meanOf(second))) / 2) : [0];
   const errors: number[] = [];
   const fitted: number[] = [];
@@ -257,6 +324,7 @@ function lowest(f: (x: number[]) => number, start: number[], rounds = 220): numb
   for (let r = 0; r < rounds; r++) {
     points.sort((p, q) => p.y - q.y);
     const worst = points[points.length - 1];
+    if (worst.y - points[0].y <= 1e-9 * Math.abs(points[0].y)) break;
     const mid = start.map((_, j) => points.slice(0, -1).reduce((s, p) => s + p.x[j], 0) / (points.length - 1));
     const go = (t: number) => {
       const x = inside(mid.map((c, j) => c + t * (worst.x[j] - c)));
@@ -276,11 +344,24 @@ function lowest(f: (x: number[]) => number, start: number[], rounds = 220): numb
   return points.sort((p, q) => p.y - q.y)[0].x;
 }
 
-function fit(v: number[], m: number) {
-  const cost = ([a, b, g, d]: number[]) => run(v, m, [a, b, g, 0.8 + 0.2 * d]).errors.reduce((s, e, i) => s + (i < m ? 0 : e * e), 0);
-  const starts = [[0.3, 0.1, 0.1, 0.9], [0.7, 0.05, 0.3, 0.6], [0.1, 0.02, 0.05, 0.95]];
-  const [a, b, g, d] = starts.map((s) => lowest(cost, s)).sort((p, q) => cost(p) - cost(q))[0];
-  return [a, b, m > 1 ? g : 0, 0.8 + 0.2 * d];
+/** The best weights, with a trend only where the series has one. Noise always has some slope, and a forecast would carry it on. */
+function fit(v: number[], m: number): number[] {
+  const n = v.length - m;
+  const cost = (w: number[]) => run(v, m, w).errors.reduce((s, e, i) => s + (i < m ? 0 : e * e), 0);
+  const best = (to: (x: number[]) => number[], starts: number[][]) => {
+    const w = to(starts.map((x) => lowest((q) => cost(to(q)), x)).sort((p, q) => cost(to(p)) - cost(to(q)))[0]);
+    return { w, cost: cost(w) };
+  };
+  const seasonal = m > 1;
+  const trend = best(([a, b, d, g = 0]) => [a, b, g, 0.8 + 0.2 * d], [[0.3, 0.1, 0.9, 0.1], [0.7, 0.05, 0.6, 0.3], [0.1, 0.02, 0.95, 0.05]].map((x) => (seasonal ? x : x.slice(0, 3))));
+  const flat = best(([a, g = 0]) => [a, 0, g, 1], [[0.3, 0.1], [0.7, 0.3], [0.05, 0.05]].map((x) => (seasonal ? x : x.slice(0, 1))));
+  const score = (sum: number, k: number) => (n > k + 1 ? n * Math.log(Math.max(sum, 1e-12) / n) + 2 * k + (2 * k * (k + 1)) / (n - k - 1) : Infinity);
+  // Akaike's corrected criterion decides. Where the two come close, a very clear trend test does.
+  const gap = score(trend.cost, 6) - score(flat.cost, 3);
+  if (gap < 0 || gap >= 7) return gap < 0 ? trend.w : flat.w;
+  const season = decompose(v, m).season;
+  const stride = Math.ceil(v.length / 800);
+  return trendTest(v.map((x, i) => x - season[i]).filter((_, i) => i % stride === 0)).p < 0.001 ? trend.w : flat.w;
 }
 
 function ahead(s: State, m: number, [a, b, g, d]: number[], from: number, steps: number) {
@@ -331,7 +412,7 @@ export function forecast(s: Series, m: number, steps: number): Forecast | null {
   const at = (z: number) => out.map((o) => o.value + z * o.sd);
   return {
     times, values: at(0), low: at(-1.96), high: at(1.96), low80: at(-1.2816), high80: at(1.2816), trial,
-    weights: [{ name: "Level α", value: w[0] }, { name: "Trend β", value: w[1] }, ...(m > 1 ? [{ name: "Season γ", value: w[2] }] : []), { name: "Damping φ", value: w[3] }],
+    weights: [{ name: "Level α", value: w[0] }, ...(w[1] ? [{ name: "Trend β", value: w[1] }] : []), ...(m > 1 ? [{ name: "Season γ", value: w[2] }] : []), ...(w[1] ? [{ name: "Damping φ", value: w[3] }] : [])],
   };
 }
 

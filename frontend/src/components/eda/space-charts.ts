@@ -3,7 +3,7 @@ import { buildDrawableSurfaceGrid } from "@/lib/math/eda-engine";
 import { numbersOf } from "@/lib/math/eda-frame";
 import { finite, invert, sampleIndex } from "@/lib/math/eda-stats";
 import { nice } from "./bits";
-import { colorbar, complete, drawn, figure, highest, isGrouped, lowest, nothing, painted, reach, rowText, scaleOf, smoothSurface, type Ask, type Loose, type Spec } from "./chart-kit";
+import { colorbar, complete, drawn, figure, highest, isGrouped, lowest, nothing, painted, reach, rowText, scaleOf, shells, smoothSurface, type Ask, type Loose, type Spec } from "./chart-kit";
 import { fade } from "./plot";
 
 export const CAMERA = { eye: { x: 1.5, y: 1.5, z: 0.95 }, center: { x: 0, y: 0, z: -0.1 }, up: { x: 0, y: 0, z: 1 } };
@@ -35,7 +35,7 @@ export function buildSpace(ask: Ask): Spec | null {
       const dots = parts.map((p): Loose => ({
         type: "scatter3d", mode: line ? "lines+markers" : "markers", name: p.name, showlegend: Boolean(p.name), x: p.at.map((i) => x[i]), y: p.at.map((i) => y[i]), z: p.at.map((i) => z[i]), customdata: p.at, text: rowText(ask, p.at, [...columns, ...(bubble ? [cfg.sizeCol] : []), cfg.colorCol]), hovertemplate: "%{text}<extra></extra>",
         marker: { ...p.marker, size: size ? p.at.map((i) => 4 + 22 * Math.sqrt((size[i] - s0) / (s1 - s0 || 1))) : line ? Math.max(cfg.markerSize - 3, 2) : cfg.markerSize * (at.length > 1500 ? 0.55 : 0.75), opacity: bubble ? 0.7 : 0.85, line: { width: 0 } },
-        ...(line && { line: { width: 3, color: p.marker.color, ...(Array.isArray(p.marker.color) && { colorscale: scale }) } }),
+        ...(line && { line: { width: 3, color: p.marker.color, ...(Array.isArray(p.marker.color) && { colorscale: p.marker.colorscale, cmin: p.marker.cmin, cmax: p.marker.cmax }) } }),
         // Each dot again on the walls, which shows its place along every pair of axes
         ...(cfg.shadows && !line && { projection: Object.fromEntries(["x", "y", "z"].map((a) => [a, { show: true, opacity: 0.12, scale: 0.55 }])) }),
       }));
@@ -75,15 +75,25 @@ export function buildSpace(ask: Ask): Spec | null {
       if (at.length < 27) return nothing(ask, "At least 27 rows with all four numbers are needed.");
       const own = [x, y, z].map((c) => [...new Set(at.map((i) => c[i]))].sort((a, b) => a - b));
       const cells = own[0].length * own[1].length * own[2].length;
-      // A regular grid is drawn as it is. Scattered rows are averaged in boxes, and boxes without rows stay empty.
+      // A regular grid is drawn as it is. Around scattered rows, each place shows their average, near ones counting more.
       const lattice = own.every((u) => u.length >= 3) && cells <= 12_000 && at.length >= cells * 0.7;
-      const SIDE = Math.min(Math.max(Math.round(Math.cbrt(at.length / 3)), 5), 12);
-      const axes = lattice ? own : [x, y, z].map((c) => { const [lo, hi] = [lowest(at.map((i) => c[i])), highest(at.map((i) => c[i]))]; return Array.from({ length: SIDE }, (_, k) => lo + ((k + 0.5) / SIDE) * (hi - lo)); });
-      const spot = axes.map((a, d) => { const c = [x, y, z][d]; if (lattice) { const of = new Map(a.map((q, k) => [q, k])); return (i: number) => of.get(c[i])!; } const half = (a[1] - a[0]) / 2; const lo = a[0] - half; return (i: number) => Math.min(Math.max(Math.floor((c[i] - lo) / (2 * half || 1)), 0), SIDE - 1); });
+      const SIDE = 16;
+      const some = lattice ? at : sampleIndex(at.length, 8000).map((k) => at[k]);
+      const axes = lattice ? own : own.map((u) => Array.from({ length: SIDE }, (_, k) => u[0] + (k / (SIDE - 1)) * (u[u.length - 1] - u[0])));
       const [n0, n1, n2] = axes.map((a) => a.length);
       const [sum, count] = [new Float64Array(n0 * n1 * n2), new Float64Array(n0 * n1 * n2)];
-      for (const i of at) { const k = (spot[0](i) * n1 + spot[1](i)) * n2 + spot[2](i); sum[k] += v[i]; count[k]++; }
-      const value = Array.from(sum, (s, k) => (count[k] ? s / count[k] : NaN));
+      if (lattice) {
+        const spot = own.map((a) => new Map(a.map((q, k) => [q, k])));
+        for (const i of some) { const k = (spot[0].get(x[i])! * n1 + spot[1].get(y[i])!) * n2 + spot[2].get(z[i])!; sum[k] += v[i]; count[k]++; }
+      } else {
+        const near = axes.map((a, d) => { const c = some.map((i) => [x, y, z][d][i]); const m = c.reduce((s, q) => s + q, 0) / c.length; const h = 0.4 * Math.sqrt(c.reduce((s, q) => s + (q - m) ** 2, 0) / (c.length - 1)) || 1; return a.map((q) => Float64Array.from(c, (p) => Math.exp(-0.5 * ((q - p) / h) ** 2))); });
+        const pair = new Float64Array(some.length);
+        for (let a = 0, k = 0; a < n0; a++) for (let b = 0; b < n1; b++) {
+          for (let i = 0; i < pair.length; i++) pair[i] = near[0][a][i] * near[1][b][i];
+          for (let c = 0; c < n2; c++, k++) for (let i = 0; i < pair.length; i++) { const w = pair[i] * near[2][c][i]; count[k] += w; sum[k] += w * v[some[i]]; }
+        }
+      }
+      const value = Array.from(sum, (s, k) => (count[k] >= (lattice ? 1 : 1.2) ? s / count[k] : NaN));
       const known = finite(value);
       const [lo, hi] = [lowest(known), highest(known)];
       const full = known.length / value.length;
@@ -91,8 +101,15 @@ export function buildSpace(ask: Ask): Spec | null {
       const solid = cfg.chartType === "volume";
       // The palest colours turn grey when they are laid over each other
       const strong = cfg.colorScale === "Blue" ? look.more.slice(2).map((c, i, all) => [i / (all.length - 1), c]) : scale;
-      return space([{ type: cfg.chartType, x: place(0), y: place(1), z: place(2), value, isomin: lo + (hi - lo) * 0.12, isomax: hi - (hi - lo) * 0.04, opacity: solid ? 0.16 : 0.5, surface: { count: solid ? 17 : 5 }, colorscale: strong, colorbar: colorbar(look, cfg.sizeCol), caps: { x: { show: false }, y: { show: false }, z: { show: false } }, lighting: LIGHT, hovertemplate: `${cfg.sizeCol} %{value:.4g}<extra></extra>` }], scene(), solid ? `${cfg.sizeCol} through space` : `Shells of equal ${cfg.sizeCol}`, {
-        note: `From ${nice(lo, 3)} to ${nice(hi, 3)} on ${n0} × ${n1} × ${n2} places`, warning: lattice ? undefined : `The rows do not form a grid, so they are averaged in boxes. ${Math.round(full * 100)}% of the boxes have rows; the others stay empty.`,
+      const [isomin, isomax] = [lo + (hi - lo) * 0.12, hi - (hi - lo) * 0.04];
+      const many = solid ? 11 : 5;
+      const look3D = { colorscale: strong, colorbar: colorbar(look, cfg.sizeCol), lighting: LIGHT };
+      const body = full === 1
+        ? { type: cfg.chartType, x: place(0), y: place(1), z: place(2), value, isomin, isomax, opacity: solid ? 0.16 : 0.5, surface: { count: solid ? 17 : 5 }, ...look3D, caps: { x: { show: false }, y: { show: false }, z: { show: false } }, hovertemplate: `${cfg.sizeCol} %{value:.4g}<extra></extra>` }
+        : { type: "mesh3d", ...shells(axes, value, Array.from({ length: many }, (_, k) => isomin + (k / (many - 1)) * (isomax - isomin))), cmin: isomin, cmax: isomax, opacity: solid ? 0.2 : 0.45, ...look3D, hovertemplate: `${cfg.sizeCol} %{intensity:.4g}<extra></extra>` };
+      if ("i" in body && !body.i.length) return nothing(ask, "The rows lie too far apart to fill a space. Try 3D bubble.");
+      return space([body], scene(), solid ? `${cfg.sizeCol} through space` : `Shells of equal ${cfg.sizeCol}`, {
+        note: `From ${nice(lo, 3)} to ${nice(hi, 3)} on ${n0} × ${n1} × ${n2} places`, warning: lattice ? undefined : `The rows do not form a grid, so each place shows the average of the rows around it. ${Math.round((1 - full) * 100)}% of the places have too few rows and stay open.`,
       });
     }
 
@@ -110,11 +127,14 @@ export function buildSpace(ask: Ask): Spec | null {
         at = [...at].sort((a, b) => x[a] - x[b] || y[a] - y[b] || z[a] - z[b]);
       }
       const arrows = { x: at.map((i) => x[i]), y: at.map((i) => y[i]), z: at.map((i) => z[i]), u: at.map((i) => u[i]), v: at.map((i) => v[i]), w: at.map((i) => w[i]), colorscale: scale, colorbar: colorbar(look, "Speed"), lighting: LIGHT };
+      // True proportions, unless one side is so long that the others would vanish
+      const sides = own.map((c) => highest(c) - lowest(c)).filter((q) => q > 0);
+      const alike = highest(sides) <= 4 * lowest(sides);
       // Tubes start from places spread through the whole grid
       const starts = tube ? sampleIndex(at.length, 64, 3).map((k) => at[k]) : [];
       return space([tube
         ? { type: "streamtube", ...arrows, starts: { x: starts.map((i) => x[i]), y: starts.map((i) => y[i]), z: starts.map((i) => z[i]) }, sizeref: 0.6, maxdisplayed: 3000, hovertemplate: "speed %{norm:.3g}<extra></extra>" }
-        : { type: "cone", ...arrows, sizemode: "scaled", sizeref: 1.1, anchor: "tail", hovertemplate: "speed %{norm:.3g}<br>%{u:.3g}, %{v:.3g}, %{w:.3g}<extra></extra>" }], scene({ aspectmode: "data" }), tube ? "Paths through the flow" : "Direction and speed", { note: `Speed from ${nice(lowest(speed), 2)} to ${nice(highest(speed), 2)} at ${at.length.toLocaleString("en")} places` });
+        : { type: "cone", ...arrows, sizemode: "scaled", sizeref: 1.1, anchor: "tail", hovertemplate: "speed %{norm:.3g}<br>%{u:.3g}, %{v:.3g}, %{w:.3g}<extra></extra>" }], scene({ aspectmode: alike ? "data" : "cube" }), tube ? "Paths through the flow" : "Direction and speed", { note: `Speed from ${nice(lowest(speed), 2)} to ${nice(highest(speed), 2)} at ${at.length.toLocaleString("en")} places` });
     }
 
     default: return null;

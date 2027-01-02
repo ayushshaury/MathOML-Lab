@@ -5,6 +5,7 @@ import { Camera, Maximize2, Minimize2 } from "lucide-react";
 import type { Data, Layout, PlotlyHTMLElement } from "plotly.js-dist-min";
 import { useSize } from "@/components/surface/charts";
 import { Frost } from "@/components/surface/parts";
+import { shortNames } from "@/lib/report/names";
 import { useInk, type Ink } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -83,8 +84,37 @@ export const cellAxes = (columns: number, rows: number, down = false) => ({ xaxi
 const FONT = '"Plus Jakarta Sans", -apple-system, "Segoe UI", sans-serif';
 type Loose = Record<string, unknown>;
 
+const clipped = (s: string, most: number) => (s.length > most ? `${s.slice(0, most - 1).trimEnd()}…` : s);
+/** A long category over up to three lines, so that its label leaves room for the chart */
+function wrapped(s: string, line = 22): string {
+  const lines: string[] = [];
+  for (const word of s.split(" ")) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.length + word.length < line) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines.slice(0, 3).map((l) => clipped(l, line + 4)).join("<br>") + (lines.length > 3 ? "…" : "");
+}
+/** The long categories on one axis, each with the label to print for it */
+function longLabels(data: Loose[], key: string): Loose | undefined {
+  const side = key[0];
+  const long = new Set<string>();
+  for (const t of data) {
+    if ((t[`${side}axis`] ?? side) !== key.replace("axis", "")) continue;
+    // Boxes and violins stand at their own name
+    const values = Array.isArray(t[side]) ? (t[side] as unknown[]) : side === "x" && (t.type === "box" || t.type === "violin") ? [t.name] : [];
+    for (const v of values) if (typeof v === "string" && v.length > 24) long.add(v);
+  }
+  if (!long.size) return undefined;
+  // Questions that begin alike would all get the same label
+  const names = [...long];
+  const labels = names.map((v) => wrapped(v));
+  const brief = shortNames(names);
+  return Object.fromEntries(names.map((v, i) => [v, labels.indexOf(labels[i]) === labels.lastIndexOf(labels[i]) ? labels[i] : wrapped(brief.get(v) ?? v)]));
+}
+
 /** Fonts, axes and colours of the site on a figure */
-export function dress(layout: Loose, look: Look): Loose {
+export function dress(layout: Loose, look: Look, data: Loose[] = []): Loose {
   const { ink } = look;
   const axis = { gridcolor: ink.line(0.06), zerolinecolor: ink.line(0.14), linecolor: ink.line(0.14), tickfont: { size: 10.5, color: look.soft }, title: { font: { size: 11, color: look.soft }, standoff: 8 }, automargin: true, ticks: "" };
   // WebGL draws see-through lines far too bright on black, so these are solid
@@ -99,14 +129,30 @@ export function dress(layout: Loose, look: Look): Loose {
   for (const key of new Set([...Object.keys(layout).filter((k) => /^[xy]axis\d*$/.test(k)), ...(layout.scene ? [] : ["xaxis", "yaxis"])])) {
     const own = (layout[key] ?? {}) as Loose;
     const title = typeof own.title === "string" ? { text: own.title } : ((own.title ?? {}) as Loose);
-    out[key] = { ...axis, ...own, title: { ...axis.title, ...title } };
+    out[key] = { ...axis, labelalias: longLabels(data, key), ...own, title: { ...axis.title, ...title } };
   }
   for (const key of Object.keys(layout).filter((k) => /^scene\d*$/.test(k))) {
     const own = layout[key] as Loose;
     out[key] = { ...own, ...Object.fromEntries(["xaxis", "yaxis", "zaxis"].map((a) => {
       const mine = (own[a] ?? {}) as Loose;
-      return [a, { ...wall, ...mine, title: typeof mine.title === "string" ? { text: mine.title, font: { size: 11, color: look.soft } } : mine.title }];
+      return [a, { ...wall, ...mine, title: typeof mine.title === "string" ? { text: clipped(mine.title, 34), font: { size: 11, color: look.soft } } : mine.title }];
     })) };
+  }
+  return out;
+}
+
+/** New text for the axis titles that run out of the picture, which Plotly lets a very long column name do */
+function cutTitles(node: HTMLElement): Loose {
+  const box = node.getBoundingClientRect();
+  const out: Loose = {};
+  for (const el of node.querySelectorAll(".infolayer text")) {
+    const [, axis, n] = /^([xy])(\d*)title$/.exec(el.getAttribute("class") ?? "") ?? [];
+    if (!axis) continue;
+    const at = el.getBoundingClientRect();
+    const [from, to, low, high] = axis === "x" ? [at.left, at.right, box.left, box.right] : [at.top, at.bottom, box.top, box.bottom];
+    const room = 2 * Math.min((from + to) / 2 - low, high - (from + to) / 2);
+    const text = el.textContent ?? "";
+    if (to - from > room) out[`${axis}axis${n}.title.text`] = clipped(text, Math.max(8, Math.floor((text.length * room * 0.9) / (to - from))));
   }
   return out;
 }
@@ -164,15 +210,20 @@ export function Plot({ data, layout, label, onPick, onView, className }: PlotPro
     const node = el.current;
     if (!ready || !node || !w || !h) return;
     const touch = window.matchMedia("(pointer: coarse)").matches;
-    const full = { dragmode: layout?.scene ? "orbit" : touch ? false : "zoom", ...dress(layout ?? {}, look), width: w, height: h };
-    void plotly.current!.react(node, data as Data[], full as Partial<Layout>, { displayModeBar: false, scrollZoom: Boolean(layout?.scene), doubleClick: "reset" }).then(() => {
+    const full = { dragmode: layout?.scene ? "orbit" : touch ? false : "zoom", ...dress(layout ?? {}, look, data as Loose[]), width: w, height: h };
+    void plotly.current!.react(node, data as Data[], full as Partial<Layout>, { displayModeBar: false, scrollZoom: Boolean(layout?.scene), doubleClick: "reset" }).then(async () => {
       const g = node as unknown as PlotlyHTMLElement & { removeAllListeners?: (e: string) => void };
-      g.removeAllListeners?.("plotly_click");
+      const deaf = () => ["plotly_click", "plotly_relayout"].forEach((e) => g.removeAllListeners?.(e));
+      deaf();
+      const titles = cutTitles(node);
+      if (Object.keys(titles).length) await plotly.current!.relayout(node, titles as Partial<Layout>);
+      // The chart may have left the page in the meantime
+      if (!g.on) return;
+      deaf();
       g.on("plotly_click", (e) => {
         const p = e.points[0] as unknown as { curveNumber: number; pointIndex?: number; pointNumber?: number; customdata?: unknown };
         if (p) pick.current?.({ curve: p.curveNumber, index: p.pointIndex ?? p.pointNumber ?? 0, data: p.customdata });
       });
-      g.removeAllListeners?.("plotly_relayout");
       g.on("plotly_relayout", () => {
         const now = g.layout as unknown as Loose;
         view.current?.({ camera: (now.scene as Loose | undefined)?.camera, ranges: Object.fromEntries(Object.entries(now).filter(([k]) => /^[xy]axis\d*$/.test(k)).map(([k, a]) => [k, (a as Loose).range])) });

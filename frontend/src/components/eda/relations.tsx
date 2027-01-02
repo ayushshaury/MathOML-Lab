@@ -5,6 +5,7 @@ import { useSize } from "@/components/surface/charts";
 import { Segments } from "@/components/surface/parts";
 import { fieldsOf, labelsOf, numbersOf } from "@/lib/math/eda-frame";
 import { chiSquare, correlationRange, finite, lineFit, lowess, paired, sampleIndex, type Link, type LinkMode, type Links } from "@/lib/math/eda-stats";
+import { shortNames } from "@/lib/report/names";
 import { cn } from "@/lib/utils";
 import { EMPTY, many, nice, pText, Slide, useJob, Waiting, type Work } from "./bits";
 import { rainSpec } from "./more-charts";
@@ -109,6 +110,7 @@ function Matrix({ links, look, chosen, onPick }: { links: Links; look: Look; cho
   const small = Math.min(wide, tall);
   const big = wide > 30 && tall > 15;
   const at = over && links.cells[over[0]]?.[over[1]];
+  const brief = shortNames(links.names);
   const cut = (s: string, px: number) => (s.length * 5.9 > px ? `${s.slice(0, Math.max(Math.floor(px / 5.9) - 1, 1))}…` : s);
   return (
     <div ref={ref} className="relative h-full w-full">
@@ -127,8 +129,8 @@ function Matrix({ links, look, chosen, onPick }: { links: Links; look: Look; cho
           }))}
           {links.names.map((a, i) => (
             <g key={a} className="pointer-events-none">
-              <text x={L - 8} y={(i + 0.5) * tall} textAnchor="end" dominantBaseline="central" className={over && (over[0] === i || over[1] === i) ? "fill-zinc-900" : "fill-zinc-600"}>{cut(a, L - 10)}</text>
-              <text transform={`translate(${L + (i + 0.5) * wide},${n * tall + (flat ? 12 : 9)}) rotate(${turn})`} textAnchor={flat ? "middle" : "start"} dominantBaseline="central" className={over && (over[0] === i || over[1] === i) ? "fill-zinc-900" : "fill-zinc-600"}>{cut(a, flat ? wide : turn === 90 ? 52 : 72)}</text>
+              <text x={L - 8} y={(i + 0.5) * tall} textAnchor="end" dominantBaseline="central" className={over && (over[0] === i || over[1] === i) ? "fill-zinc-900" : "fill-zinc-600"}>{cut(brief.get(a) ?? a, L - 10)}</text>
+              <text transform={`translate(${L + (i + 0.5) * wide},${n * tall + (flat ? 12 : 9)}) rotate(${turn})`} textAnchor={flat ? "middle" : "start"} dominantBaseline="central" className={over && (over[0] === i || over[1] === i) ? "fill-zinc-900" : "fill-zinc-600"}>{cut(brief.get(a) ?? a, flat ? wide : turn === 90 ? 52 : 72)}</text>
             </g>
           ))}
         </svg>

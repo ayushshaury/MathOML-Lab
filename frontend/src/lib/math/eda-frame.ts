@@ -49,7 +49,9 @@ export const groupable = (p: DatasetProfile, most = 24): string[] =>
 /** Number columns worth analysing: not an identifier, and not one value throughout */
 export const measures = (p: DatasetProfile): string[] => p.columns.filter((c) => c.type === "numerical" && !c.isPotentialId && !c.isConstant && c.count > 1).map((c) => c.name);
 
-const MAIN = [/revenue|sales|income|turnover|profit|amount|total$|total[ _]?(price|cost|value|spend|bill|charge|due)/i, /orders|visitors|units|quantity|volume|demand/i, /target|outcome|progression|score|rating|yield/i, /price|value|cost|fare|close|salary/i];
+const MAIN = [/revenue|sales|income|turnover|profit|amount|total$|total[ _]?(price|cost|value|spend|bill|charge|due)/i, /orders|visitors|units|quantity|volume|demand/i, /target|outcome|progression|score|rating|yield|recommend|satisf/i, /price|value|cost|fare|close|salary|wage|spen[dt]/i];
+/** Columns that describe a row, and are seldom what a table is about */
+const BACKGROUND = /\b(age|year|month|week|day|hour|date|time|no|number|code|zip|pin|postcode|lat|lon|lng|latitude|longitude)\b/i;
 /** The number people most likely care about, by its name: what a shop earns before what it charges */
 export const mainNumber = (p: DatasetProfile): string => {
   const numbers = measures(p).filter((n) => (p.columns.find((c) => c.name === n)?.uniqueCount ?? 0) > 5);
@@ -57,7 +59,7 @@ export const mainNumber = (p: DatasetProfile): string => {
     const found = numbers.find((n) => words.test(n));
     if (found) return found;
   }
-  return numbers[0] ?? measures(p)[0] ?? "";
+  return numbers.find((n) => !BACKGROUND.test(n.replace(/_/g, " "))) ?? numbers[0] ?? measures(p)[0] ?? "";
 };
 /** Whether adding the column up over rows makes sense, as for orders, unlike for prices or temperatures */
 export const addsUp = (name: string) => /revenue|sales|income|turnover|profit|amount|total|orders|visitors|units|quantity|volume|demand|count|passengers|cases/i.test(name);

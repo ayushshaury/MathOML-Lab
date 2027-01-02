@@ -5,7 +5,7 @@ import { bandwidth, density, finite, histogram, lineFit, medianOf, quantile, sam
 import { AGGREGATES, seriesOf, startOf, STEPS, usualStep, type Aggregate, type Step } from "@/lib/math/eda-time";
 import { dateText, many, nice } from "./bits";
 import type { PlotlyChartConfig } from "./charts";
-import { colorsOf, combine, complete, drawn, field, figure, groupsOf, highest, lowest, NONE, nothing, rowText, scaleOf, short, stepOf, typeOf, type Ask, type Group, type Loose, type Spec } from "./chart-kit";
+import { brief, colorsOf, combine, complete, drawn, field, figure, groupsOf, highest, lowest, NONE, nothing, rowText, scaleOf, short, stepOf, typeOf, type Ask, type Group, type Loose, type Spec } from "./chart-kit";
 import { along, fade, type Look } from "./plot";
 
 /** Each group as a half-violin, its rows, and its mean with a 95% interval */
@@ -280,8 +280,8 @@ export function buildMore(ask: Ask): Spec {
         const [c, r] = [k % across, Math.floor(k / across)];
         const id = k ? String(k + 1) : "";
         const [x0, x1, y1, y0] = [(c + 0.02) / across, (c + 0.97) / across, 1 - (r + 0.1) / down, 1 - (r + 0.9) / down];
-        layout[`xaxis${id}`] = { domain: [x0, x1], anchor: `y${id}`, ...(k && { matches: "x" }), nticks: 5, showticklabels: k + across >= l.levels.length, ...(k + across >= l.levels.length && { title: xLabel }) };
-        layout[`yaxis${id}`] = { domain: [y0, y1], anchor: `x${id}`, ...(k && { matches: "y" }), nticks: 5, showticklabels: c === 0, ...(c === 0 && { title: yLabel }) };
+        layout[`xaxis${id}`] = { domain: [x0, x1], anchor: `y${id}`, ...(k && { matches: "x" }), nticks: 5, showticklabels: k + across >= l.levels.length, ...(k + across >= l.levels.length && { title: short(xLabel, Math.floor((ask.narrow ? 44 : 108) / across)) }) };
+        layout[`yaxis${id}`] = { domain: [y0, y1], anchor: `x${id}`, ...(k && { matches: "y" }), nticks: 5, showticklabels: c === 0, ...(c === 0 && { title: short(yLabel, Math.max(Math.floor(54 / down), 14)) }) };
         const mine = has.filter((i) => l.codes[i] === k);
         const some = sampleIndex(mine.length, ask.plain ? 200 : 900).map((i) => mine[i]);
         const line = lineFit(mine.map((i) => a[i]), mine.map((i) => b[i]));
@@ -360,9 +360,11 @@ export function buildMore(ask: Ask): Spec {
         marker: { color: look.of(g), line: { color: look.ink.paper, width: 1.4 } }, customdata: use.map((i) => [c.a[i], n(c.table[i][g]), n(c.sums[i])]), text: use.map((i, k) => (c.table[i][g] / c.sums[i] > 0.07 && (!mosaic || wide[k] > 0.045) ? `${Math.round((100 * c.table[i][g]) / c.sums[i])}%` : "")), textposition: "inside", insidetextanchor: "middle", textangle: 0, textfont: { size: 10.5, color: "#ffffff" },
         hovertemplate: `%{customdata[0]}, ${name}<br>%{y:.1%}: %{customdata[1]} of %{customdata[2]} rows<extra></extra>`,
       }));
-      // The level whose share differs most from one category to the next
-      const spread = c.b.map((name, g) => { const q = use.filter((i) => c.sums[i] >= 5).map((i) => c.table[i][g] / c.sums[i]); return { name, lo: lowest(q), hi: highest(q) }; }).sort((p, q) => q.hi - q.lo - (p.hi - p.lo))[0];
-      return figure(data, { ...base, showlegend: true, barmode: "stack", bargap: mosaic ? 0 : 0.22, xaxis: mosaic ? { title: `${xLabel}, width by rows`, tickvals: use.map((_, k) => from[k] + wide[k] / 2), ticktext: use.map((i, k) => (wide[k] > 0.03 ? short(c.a[i], 12) : "")), range: [0, 1], showgrid: false, zeroline: false } : { title: xLabel, type: "category" }, yaxis: { title: `Share of ${cfg.colorCol}`, tickformat: ".0%", range: [0, 1] } }, title(`${cfg.colorCol} within each ${xLabel}`), { note: spread && Number.isFinite(spread.lo) ? `${spread.name} varies most, from ${(spread.lo * 100).toFixed(0)}% to ${(spread.hi * 100).toFixed(0)}%` : undefined });
+      // The level whose share differs most from one category to the next. In a handful of rows, any share can occur.
+      const large = use.filter((i) => c.sums[i] >= Math.max(10, all * 0.02));
+      const spread = c.b.map((name, g) => { const q = large.map((i) => c.table[i][g] / c.sums[i]); return { name, lo: lowest(q), hi: highest(q) }; }).sort((p, q) => q.hi - q.lo - (p.hi - p.lo))[0];
+      const between = large.length < use.length ? "between the larger groups" : `from one ${xLabel} to the next`;
+      return figure(data, { ...base, showlegend: true, barmode: "stack", bargap: mosaic ? 0 : 0.22, xaxis: mosaic ? { title: `${xLabel}, width by rows`, tickvals: use.map((_, k) => from[k] + wide[k] / 2), ticktext: use.map((i, k) => (wide[k] > 0.03 ? short(c.a[i], 12) : "")), range: [0, 1], showgrid: false, zeroline: false } : { title: xLabel, type: "category" }, yaxis: { title: `Share of ${cfg.colorCol}`, tickformat: ".0%", range: [0, 1] } }, title(`${cfg.colorCol} within each ${xLabel}`), { note: large.length < 2 || !spread ? undefined : spread.hi - spread.lo < 0.03 ? `The shares hardly differ ${between}` : `${spread.name} varies most ${between}, from ${(spread.lo * 100).toFixed(0)}% to ${(spread.hi * 100).toFixed(0)}%` });
     }
 
     case "radar": {
@@ -414,7 +416,7 @@ export function buildMore(ask: Ask): Spec {
       if (!list.length) return nothing(ask, "No row has a value in all of these columns.");
       const first = stages[0].levels.length;
       return figure([{
-        type: "parcats", dimensions: names.map((label, j) => ({ label, values: list.map((p) => stages[j].levels[p.at[j]]), categoryorder: "array", categoryarray: stages[j].levels })), counts: list.map((p) => p.n), labelfont: { size: 12, color: look.ink.strong }, tickfont: { size: 11, color: look.ink.strong },
+        type: "parcats", dimensions: brief(names, ask.narrow ? 14 : 26).map((label, j) => ({ label, values: list.map((p) => stages[j].levels[p.at[j]]), categoryorder: "array", categoryarray: stages[j].levels })), counts: list.map((p) => p.n), labelfont: { size: 12, color: look.ink.strong }, tickfont: { size: 11, color: look.ink.strong },
         line: { color: list.map((p) => p.at[0]), cmin: 0, cmax: Math.max(first - 1, 1), colorscale: first < 2 ? [[0, blue], [1, blue]] : stages[0].levels.map((_, k) => [k / (first - 1), look.of(k)]), shape: "hspline" }, hoverinfo: "count+probability",
       }], { ...base, margin: { l: 40, r: 60, t: 34, b: 18 } }, title(`Combinations of ${names.join(", ")}`), { note: `${n(list.length)} combinations occur. The most common is ${list[0].at.map((c, j) => stages[j].levels[c]).join(", ")} with ${n(list[0].n)} rows` });
     }

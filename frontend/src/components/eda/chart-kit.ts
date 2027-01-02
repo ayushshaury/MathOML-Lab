@@ -4,6 +4,7 @@ import type { DataRow, DatasetProfile } from "@/lib/math/eda-engine";
 import { labelsOf, numbersOf } from "@/lib/math/eda-frame";
 import { bandwidth, finite, invert, lineFit, lowess, medianOf, quantile, sampleIndex, sorted } from "@/lib/math/eda-stats";
 import type { Aggregate } from "@/lib/math/eda-time";
+import { shortNames } from "@/lib/report/names";
 import { nice } from "./bits";
 import type { PlotlyChartConfig } from "./charts";
 import { fade, type Look } from "./plot";
@@ -17,6 +18,8 @@ export interface Spec {
   is3D: boolean;
   /** what the chart says, in a line of numbers */
   note?: string;
+  /** what can be done with it on the screen */
+  hint?: string;
   /** why it can't be drawn, or what to know before reading it */
   warning?: string;
   /** the place in the table of each row the chart was given, when it was not given all of them */
@@ -45,8 +48,18 @@ export interface Ask {
 }
 
 export const figure = (data: Loose[], layout: Loose, title: string, more: Partial<Spec> = {}): Spec => ({ data: data as unknown as Data[], layout: { ...layout, title: { text: title } } as unknown as Partial<Layout>, is3D: false, ...more });
+export const noteOf = (s: Spec): string => [s.note, s.hint].filter(Boolean).join(". ");
 export const nothing = (ask: Ask, warning: string): Spec => figure([], ask.base, "No chart", { warning });
-export const short = (s: string, most = 18) => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
+/** A form with a grid of questions puts the part that differs last: “How satisfied were you with these? [Food]” */
+export function short(s: string, most = 18): string {
+  const part = s.length > 40 ? s.match(/\[([^\]]{2,36})\]\s*$/)?.[1].trim() ?? s : s;
+  return part.length > most ? `${part.slice(0, most - 1)}…` : part;
+}
+/** Short column names that can still be told apart */
+export function brief(names: string[], most = 22): string[] {
+  const of = shortNames(names);
+  return names.map((n) => short(of.get(n) ?? n, most));
+}
 export const lowest = (v: ArrayLike<number>) => { let m = Infinity; for (let i = 0; i < v.length; i++) if (v[i] < m) m = v[i]; return m; };
 export const highest = (v: ArrayLike<number>) => { let m = -Infinity; for (let i = 0; i < v.length; i++) if (v[i] > m) m = v[i]; return m; };
 export const typeOf = (p: DatasetProfile, name: string) => p.columns.find((c) => c.name === name)?.type;
@@ -87,6 +100,12 @@ export const SCALE_NAMES = [{ id: "Blue", label: "Blue" }, { id: "RdBu", label: 
 /** The chosen colours from little to much */
 export const colorsOf = ({ cfg, look }: Pick<Ask, "cfg" | "look">): string[] => (cfg.colorScale === "RdBu" ? look.sides : SCALES[cfg.colorScale] ?? look.more);
 export const scaleOf = (ask: Pick<Ask, "cfg" | "look">): [number, string][] => colorsOf(ask).map((c, i, all) => [i / (all.length - 1), c]);
+/** For dots and lines, which are too thin for the palest colours */
+export const markScale = (ask: Pick<Ask, "cfg" | "look">): [number, string][] => {
+  const all = colorsOf(ask);
+  const use = all === ask.look.more ? all.slice(2) : all === ask.look.sides ? all.map((c, i) => (i === 2 ? ask.look.quiet : c)) : all;
+  return use.map((c, i) => [i / (use.length - 1), c]);
+};
 export const colorbar = (look: Look, title: string): Loose => ({ title: { text: short(title, 22), font: { size: 11, color: look.soft }, side: "right" }, thickness: 10, len: 0.8, outlinewidth: 0, tickfont: { size: 10, color: look.soft } });
 
 /** The dots split by colour: one part for each group, one on a scale for a number, or one for all. Rows without a value turn grey instead of being counted as 0. */
@@ -100,7 +119,7 @@ export function painted(ask: Ask, at: number[]): { name: string; at: number[]; m
     const has = at.filter((i) => Number.isFinite(v[i]));
     const known = sorted(finite(v));
     return [
-      { name: "", at: has, marker: { color: has.map((i) => v[i]), colorscale: scaleOf(ask), cmin: quantile(known, 0.02), cmax: quantile(known, 0.98), showscale: true, colorbar: colorbar(look, cfg.colorCol) } },
+      { name: "", at: has, marker: { color: has.map((i) => v[i]), colorscale: markScale(ask), cmin: quantile(known, 0.02), cmax: quantile(known, 0.98), showscale: true, colorbar: colorbar(look, cfg.colorCol) } },
       ...rest(at.filter((i) => !Number.isFinite(v[i]))),
     ];
   }
@@ -215,6 +234,50 @@ export function smoothSurface(x: number[], y: number[], z: number[], widen = 1, 
     return s / w;
   }));
   return { x: gx, y: gy, z: out, open: open / (side * side) };
+}
+
+/** The six pyramids that make up a box, by its corners */
+const PYRAMIDS = [[0, 1, 3, 7], [0, 1, 5, 7], [0, 2, 3, 7], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 6, 7]];
+/** Surfaces of equal value through a grid with open places. Plotly draws nothing at all once one value is missing, so these are built here, only between places that are known. */
+export function shells(axes: number[][], value: number[], levels: number[]): { x: number[]; y: number[]; z: number[]; i: number[]; j: number[]; k: number[]; intensity: number[] } {
+  const [, n1, n2] = axes.map((a) => a.length);
+  const out = { x: [] as number[], y: [] as number[], z: [] as number[], i: [] as number[], j: [] as number[], k: [] as number[], intensity: [] as number[] };
+  const spot = (p: number) => [Math.floor(p / (n1 * n2)), Math.floor(p / n2) % n1, p % n2];
+  const boxes: number[][] = [];
+  for (let a = 0; a < axes[0].length - 1; a++) for (let b = 0; b < n1 - 1; b++) for (let c = 0; c < n2 - 1; c++) {
+    const box = Array.from({ length: 8 }, (_, q) => ((a + (q & 1)) * n1 + b + ((q >> 1) & 1)) * n2 + c + (q >> 2));
+    if (box.every((p) => Number.isFinite(value[p]))) boxes.push(box);
+  }
+  for (const level of levels) {
+    const made = new Map<number, { id: number; at: number[] }>();
+    // The point between two places where the value passes the level, shared by all triangles that meet there
+    const cross = (p: number, q: number) => {
+      const key = Math.min(p, q) * value.length + Math.max(p, q);
+      const old = made.get(key);
+      if (old) return old;
+      const t = (level - value[p]) / (value[q] - value[p]);
+      const [from, to] = [spot(p), spot(q)];
+      const at = from.map((f, d) => f + t * (to[d] - f));
+      const point = { id: out.x.length, at };
+      [out.x, out.y, out.z].forEach((list, d) => list.push(axes[d][from[d]] + t * (axes[d][to[d]] - axes[d][from[d]])));
+      out.intensity.push(level);
+      made.set(key, point);
+      return point;
+    };
+    for (const box of boxes) for (const pyramid of PYRAMIDS) {
+      const corners = pyramid.map((q) => box[q]);
+      const [above, below] = [corners.filter((p) => value[p] >= level), corners.filter((p) => value[p] < level)];
+      if (!above.length || !below.length) continue;
+      const edge = above.length === 2 ? [cross(above[0], below[0]), cross(above[0], below[1]), cross(above[1], below[1]), cross(above[1], below[0])] : above.length === 1 ? below.map((q) => cross(above[0], q)) : above.map((p) => cross(p, below[0]));
+      // Every triangle faces away from the higher side, or the light would flicker over the surface
+      const [u, v] = [1, 2].map((e) => edge[e].at.map((c, d) => c - edge[0].at[d]));
+      const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const mid = (list: number[], d: number) => list.reduce((t, p) => t + spot(p)[d], 0) / list.length;
+      const away = normal.reduce((t, c, d) => t + c * (mid(below, d) - mid(above, d)), 0) >= 0;
+      for (let e = 1; e < edge.length - 1; e++) { out.i.push(edge[0].id); out.j.push(edge[away ? e : e + 1].id); out.k.push(edge[away ? e + 1 : e].id); }
+    }
+  }
+  return out;
 }
 
 /** How crowded each place is, as a smooth field. The two directions are worked out once each and multiplied. */

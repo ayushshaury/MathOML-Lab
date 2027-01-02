@@ -1,8 +1,9 @@
 /** Everything that leaves the studio as code or data */
 import type { DataRow, DatasetProfile } from "@/lib/math/eda-engine";
 import { pandasFor, type Done, type Table } from "@/lib/math/eda-recipe";
+import { pandasDates } from "@/lib/math/eda-time";
 import { stepOf } from "./chart-kit";
-import { formOf, NONE, type PlotlyChartConfig } from "./charts";
+import { formOf, nearBy, nearRows, NONE, type PlotlyChartConfig } from "./charts";
 import { lineStep } from "./more-charts";
 
 const q = (s: string) => JSON.stringify(s);
@@ -11,8 +12,21 @@ export const fileName = (name: string) => name.replace(/[^\p{L}\p{N}_-]+/gu, "_"
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const HIST = { mean: "avg", sum: "sum", count: "count", min: "min", max: "max" } as const;
 
-/** The same chart in Python: Plotly for most, matplotlib where Plotly has no such type. `df` is the prepared table. */
-export function chartPython(c: PlotlyChartConfig, { rows, profile }: { rows: DataRow[]; profile: DatasetProfile }): string[] {
+/** The same chart in Python. `df` is the prepared table, and `near` the same without far-off rows, if the chart leaves them out. */
+export function chartPython(c: PlotlyChartConfig, now: { rows: DataRow[]; profile: DatasetProfile }): string[] {
+  const code = figurePython(c, now);
+  if (!c.trim || !nearRows(now.rows, c)) return code;
+  const columns = `df[[${[...new Set(nearBy(c))].map(q).join(", ")}]]`;
+  const first = code.findLastIndex((l) => /^(import|from) /.test(l)) + 1;
+  return [
+    ...code.slice(0, first), "# without the rows that lie far from all others", `numbers = ${columns}`, "low, high = numbers.quantile(0.25), numbers.quantile(0.75)", 'reach = 4 * (high - low).replace(0, float("inf"))',
+    "near = df[~((numbers < low - reach) | (numbers > high + reach)).any(axis=1)]",
+    ...code.slice(first).map((l) => (l.startsWith("#") ? l : l.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bdf\b/g, (m) => (m === "df" ? "near" : m)))),
+  ];
+}
+
+/** Plotly for most, matplotlib where Plotly has no such type */
+function figurePython(c: PlotlyChartConfig, { rows, profile }: { rows: DataRow[]; profile: DatasetProfile }): string[] {
   const [x, y, z, size, color] = [c.xCol, c.yCol, c.zCol, c.sizeCol, c.colorCol].map(q);
   const has = c.colorCol !== NONE;
   const paint = has ? `, color=${color}` : "";
@@ -85,8 +99,14 @@ export function chartPython(c: PlotlyChartConfig, { rows, profile }: { rows: Dat
     case "density3d": return go("import numpy as np", "from scipy.stats import gaussian_kde", `d = df[[${x}, ${y}]].dropna()`, `gx, gy = np.linspace(d[${x}].min(), d[${x}].max(), 60), np.linspace(d[${y}].min(), d[${y}].max(), 60)`, "crowd = gaussian_kde(d.T)(np.vstack([m.ravel() for m in np.meshgrid(gx, gy)])).reshape(60, 60)", "fig = go.Figure(go.Surface(x=gx, y=gy, z=crowd))");
     case "surface": return go("import numpy as np", `d = df[[${x}, ${y}, ${z}]].dropna()`, `gx, gy = np.linspace(d[${x}].min(), d[${x}].max(), 50), np.linspace(d[${y}].min(), d[${y}].max(), 50)`, "# the average of the rows around each place, near ones counting more", `near_x = np.exp(-0.5 * ((gx[:, None] - d[${x}].values) / (0.3 * d[${x}].std())) ** 2)`, `near_y = np.exp(-0.5 * ((gy[:, None] - d[${y}].values) / (0.3 * d[${y}].std())) ** 2)`, "crowd = near_y @ near_x.T", `height = np.where(crowd > 1.2, (near_y * d[${z}].values) @ near_x.T / crowd, np.nan)`, "fig = go.Figure(go.Surface(x=gx, y=gy, z=height))");
     case "mesh3d": return go(`fig = go.Figure(go.Mesh3d(${xyz}, alphahull=${c.skin === "hull" ? 0 : -1}, opacity=0.5))`);
-    case "volume": return go(`fig = go.Figure(go.Volume(${xyz}, value=df[${size}], opacity=0.1, surface_count=17))`);
-    case "isosurface": return go(`fig = go.Figure(go.Isosurface(${xyz}, value=df[${size}], surface_count=3, opacity=0.6, caps=dict(x_show=False, y_show=False, z_show=False)))`);
+    case "volume":
+    case "isosurface": return go("import numpy as np", `columns = [${x}, ${y}, ${z}]`, `d = df[list(dict.fromkeys([*columns, ${size}]))].dropna()`, "places = d[columns].nunique()",
+      "if places.min() >= 3 and places.prod() == len(d):  # one row for every place on a grid", `    fig = go.Figure(go.${c.chartType === "volume" ? "Volume" : "Isosurface"}(x=d[${x}], y=d[${y}], z=d[${z}], value=d[${size}], opacity=${c.chartType === "volume" ? "0.16, surface_count=17" : "0.5, surface_count=5"}, caps=dict(x_show=False, y_show=False, z_show=False)))`,
+      "else:  # the average around each place, near rows counting more. Needs: pip install scikit-image", "    from skimage.measure import marching_cubes", "    grid = [np.linspace(d[c].min(), d[c].max(), 16) for c in columns]",
+      "    close = [np.exp(-0.5 * ((g[:, None] - d[c].values) / (0.4 * d[c].std())) ** 2) for g, c in zip(grid, columns)]", "    pairs = close[0][:, None] * close[1]", `    crowd, total = pairs @ close[2].T, (pairs * d[${size}].values) @ close[2].T`,
+      "    enough = crowd >= 1.2", "    whole = np.zeros_like(enough)  # boxes with enough rows at all eight corners", "    whole[1:, 1:, 1:] = np.lib.stride_tricks.sliding_window_view(enough, (2, 2, 2)).all(axis=(3, 4, 5))", "    value = total / np.maximum(crowd, 1e-9)", "    low, high = value[enough].min(), value[enough].max()", "    fig = go.Figure()", `    for level in np.linspace(low + 0.12 * (high - low), high - 0.04 * (high - low), ${c.chartType === "volume" ? 11 : 5}):`,
+      "        try:", "            points, faces, *_ = marching_cubes(value, level, mask=whole)", "        except (ValueError, RuntimeError):  # no place has this value", "            continue", "        px, py, pz = [g[0] + p * (g[1] - g[0]) for g, p in zip(grid, points.T)]",
+      `        fig.add_mesh3d(x=px, y=py, z=pz, i=faces[:, 0], j=faces[:, 1], k=faces[:, 2], intensity=np.full(len(px), level), cmin=low, cmax=high, colorscale="Blues", showscale=not fig.data, opacity=${c.chartType === "volume" ? 0.2 : 0.45})`);
     case "cone": return go(`fig = go.Figure(go.Cone(${xyz}, ${flow}))`);
     case "streamtube": return go(`fig = go.Figure(go.Streamtube(${xyz}, ${flow}))`);
   }
@@ -97,12 +117,15 @@ function cells(original: Table, done: Done[]): { text: string; code: string[] }[
   return done.flatMap((d, i) => (d.error ? [] : [{ text: d.description, code: pandasFor(d.step.action, i ? done[i - 1].table.headers : original.headers) }]));
 }
 
+/** Dates such as 03/04/2024, which pandas would read in the American order */
+const dateLines = (original: Table): string[] => original.headers.flatMap((h) => { const how = pandasDates(original.rows.map((r) => r[h])); return how ? [`df[${q(h)}] = pd.to_datetime(df[${q(h)}], ${how}, errors="coerce")`] : []; });
+
 export function pythonScript(name: string, original: Table, done: Done[]): string {
   const steps = cells(original, done);
   // Imports go to the top, each once
   const imports = new Set(["import numpy as np", "import pandas as pd", ...steps.flatMap((s) => s.code.filter((l) => /^(import|from) /.test(l)))]);
   return [
-    `"""Prepares ${name.replace(/"/g, "'")}. Made with MathOML EDA Studio."""`, ...imports, "", `df = pd.read_csv(${q(`${fileName(name)}_original.csv`)})`, "",
+    `"""Prepares ${name.replace(/"/g, "'")}. Made with MathOML EDA Studio."""`, ...imports, "", `df = pd.read_csv(${q(`${fileName(name)}_original.csv`)})`, ...dateLines(original), "",
     ...steps.flatMap((s, i) => [`# ${i + 1}. ${s.text}`, ...s.code.filter((l) => !/^(import|from) /.test(l)), ""]),
     "print(df.describe(include='all').T)", `df.to_csv(${q(`${fileName(name)}_prepared.csv`)}, index=False)`, "",
   ].join("\n");
@@ -114,7 +137,7 @@ export function notebook(name: string, original: Table, done: Done[], charts: Pl
   const code = (...t: string[]) => ({ cell_type: "code", metadata: {}, execution_count: null, outputs: [], source: lines(t) });
   const all = [
     md(`# ${name}`, "", "Made with MathOML EDA Studio. Every step taken there is repeated below.", "", `Put \`${fileName(name)}_original.csv\` next to this notebook. It is in the Export menu of the studio under **Original data**.`),
-    code("import numpy as np", "import pandas as pd", "", `df = pd.read_csv("${fileName(name)}_original.csv")`, "df.head()"),
+    code("import numpy as np", "import pandas as pd", "", `df = pd.read_csv("${fileName(name)}_original.csv")`, ...dateLines(original), "df.head()"),
     md("## First look"), code("df.info()"), code("df.describe(include='all').T"), code("df.isna().mean().sort_values(ascending=False).head(15)"),
     ...(done.length ? [md("## Preparation")] : []),
     ...cells(original, done).flatMap((s, i) => [md(`**${i + 1}.** ${s.text}`), code(...s.code)]),

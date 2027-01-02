@@ -47,10 +47,22 @@ let count = 0;
 const opened = (d: ParsedDataset, sample: string | null): Session => ({ name: d.name, sample, original: { headers: d.headers, rows: d.rows, types: {} }, done: [], past: [], future: [] });
 const stepsOf = (s: Session) => s.done.map((d) => d.step);
 
+/** The letters of a file. Excel often saves a CSV in an older encoding than UTF-8, or as UTF-16. */
+async function lettersOf(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const wide = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : null;
+  if (wide) return new TextDecoder(wide).decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 async function readFile(file: File): Promise<ParsedDataset> {
   if (file.size > EDA_LIMITS.MAX_FILE_BYTES) throw new Error(`This file is ${(file.size / 1_048_576).toFixed(0)} MB. The most the browser can handle here is ${EDA_LIMITS.MAX_FILE_BYTES / 1_048_576} MB.`);
   if (/\.(xlsx?|ods|numbers)$/i.test(file.name)) throw new Error("Spreadsheet files can't be read directly. Save the sheet as CSV first.");
-  return readText(await file.text(), file.name);
+  return readText(await lettersOf(file), file.name);
 }
 function readText(text: string, name: string): ParsedDataset {
   const json = /\.(json|jsonl|ndjson)$/i.test(name) || /^\s*[[{]/.test(text);
@@ -226,7 +238,7 @@ export function EdaStudio() {
     } catch (e) {
       const known = (e as Error).name === "ReportError";
       if (!known) console.error("Report", e);
-      toast.error(known ? (e as Error).message : "The report could not be made. Try again with fewer charts on the board.", { id, duration: 8000 });
+      toast.error(known ? (e as Error).message : `The report could not be made. ${pins.length ? "Try again with fewer charts on the board." : "Please try again."}`, { id, duration: 8000 });
     } finally {
       making.current = false;
       setBusy(null);

@@ -41,9 +41,9 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 /** Long names and cells are cut, so that one of them can’t push everything else aside */
 const cut = (t: string, most = 44) => (t.length > most ? `${t.slice(0, most - 1).trimEnd()}…` : t);
 /** Cut in the middle, because names such as reading_01 and reading_02 differ at the end */
-const squeeze = (t: string, most = 14) => (t.length > most ? `${t.slice(0, Math.ceil(most / 2) - 1)}…${t.slice(-Math.floor(most / 2))}` : t);
+const squeeze = (t: string, most = 18) => (t.length > most ? `${t.slice(0, Math.ceil(most / 2) - 1)}…${t.slice(-Math.floor(most / 2))}` : t);
 const day = (t: number, step: Step | "day" = "day") =>
-  new Date(t).toLocaleDateString("en-GB", { timeZone: "UTC", year: "numeric", ...(step === "year" ? {} : { month: "short" }), ...(step === "month" || step === "quarter" || step === "year" ? {} : { day: "numeric" }) });
+  new Date(t).toLocaleDateString("en-GB", { timeZone: "UTC", year: "numeric", ...(step === "year" ? {} : { month: "short" }), ...(step === "month" || step === "quarter" || step === "year" ? {} : { day: "numeric" }) }).replace(/ /g, "\u00a0");
 /** Bold in the report. Control characters serve as marks, so an asterisk in a column name stays an asterisk. */
 const b = (s: string) => `\u0001${s}\u0002`;
 
@@ -99,7 +99,13 @@ function rangeOf(v: number[], calm: number | false = 4): [number, number] {
   const s = sorted(v);
   const [q1, q3] = [quantile(s, 0.25), quantile(s, 0.75)];
   const reach = (q3 - q1) * (calm || 0);
-  const [lo, hi] = reach > 0 ? [Math.max(s[0], q1 - reach), Math.min(s[s.length - 1], q3 + reach)] : [s[0], s[s.length - 1]];
+  let [i, j] = [0, s.length - 1];
+  // It ends at the last value that is not far off, so that no part of a picture stays empty
+  if (reach > 0) {
+    while (s[i] < q1 - reach) i++;
+    while (s[j] > q3 + reach) j--;
+  }
+  const [lo, hi] = [s[i], s[j]];
   const air = (hi - lo || Math.abs(hi) || 1) * 0.04;
   return [lo - air, hi + air];
 }
@@ -149,6 +155,8 @@ export interface StoryInput {
   before: { rows: number; headers: string[] };
   /** where the table comes from, if that is known */
   source: string;
+  /** the full names of columns that were too long for a heading */
+  full?: Record<string, string>;
 }
 
 const TONES: Tone[] = ["blue", "rose", "amber", "green", "violet"];
@@ -162,7 +170,7 @@ const OUTCOMES = [/surviv|churn|diagnos|default/i, /species|cultivar|variety/i, 
 /** An analysis that can't be made leaves its chapter out, not the report */
 const attempt = async <T>(work: Promise<T>): Promise<T | null> => { try { return await work; } catch { return null; } };
 
-export async function storyOf({ profile, rows, insights, steps: applied, before, source }: StoryInput, run: Run, onStage: (text: string) => void): Promise<Story> {
+export async function storyOf({ profile, rows, insights, steps: applied, before, source, full = {} }: StoryInput, run: Run, onStage: (text: string) => void): Promise<Story> {
   const numbers = measures(profile);
   // A column made by a step repeats what the others say, so it proves nothing about them
   const made = new Set(profile.columns.map((c) => c.name).filter((n) => !before.headers.includes(n) && applied.some((d) => !d.error && d.adds)));
@@ -174,6 +182,18 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
   const questions: string[] = [];
   const terms = new Map<string, string>();
   const methods: Story["methods"] = [];
+
+  /** Writes one chapter. If unusual data breaks it, the report goes on without it. */
+  const chapter = async (name: string, write: () => Promise<void>, drop: () => void) => {
+    const kept: [unknown[], number][] = [findings, clauses, questions, methods].map((l) => [l, l.length]);
+    try {
+      await write();
+    } catch (e) {
+      console.error(`The report leaves out its chapter on ${name}`, e);
+      for (const [l, n] of kept) l.length = n;
+      drop();
+    }
+  };
 
   /* ---- Health ---- */
   const quality = qualityOf(profile, rows);
@@ -203,8 +223,9 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
   };
 
   /* ---- Columns ---- */
-  const MOST_CARDS = 18;
-  const columns = profile.columns.slice(0, MOST_CARDS).map((c): ColumnCard => {
+  // All of them where one page has room, or else a page full
+  const cards = profile.columns.length > 18 ? 14 : 18;
+  const columns = profile.columns.slice(0, cards).map((c): ColumnCard => {
     const empty = c.missingCount ? `${pct(c.missingCount / rows.length)} empty` : "";
     const card = { name: c.name, empty, bars: [] as number[], labels: [] as ColumnCard["labels"] };
     if (c.type === "datetime") {
@@ -222,7 +243,7 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
     }
     const l = labelsOf(rows, c.name, 5);
     const full = l.counts.reduce((x, y) => x + y, 0) || 1;
-    const top = l.levels.map((name, i) => ({ name, share: l.counts[i] / full })).sort((x, y) => y.share - x.share);
+    const top = l.levels.map((name, i) => ({ name, share: l.counts[i] / full })).slice(0, l.folded ? -1 : undefined).sort((x, y) => y.share - x.share);
     if (c.uniqueCount > Math.max(24, c.count * 0.5)) return { ...card, kind: "Text", line: `${count(c.uniqueCount, "different text")}, so mostly free writing.` };
     return { ...card, kind: c.type === "boolean" ? "Yes or no" : "Category", line: `${upper(word(c.uniqueCount))} different values. The most common is ${b(cut(String(c.catStats?.topValue ?? top[0]?.name ?? "–")))}, in ${pct((c.catStats?.topPct ?? 0) / 100)} of rows.`, labels: top.slice(0, 4).map((t) => ({ ...t, name: cut(t.name, 12) })) };
   });
@@ -235,39 +256,55 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
   });
   const steps = ridges.length ? [] : groupable(profile, 24).slice(0, 10).map((name) => ({ name, y: high([...labelsOf(rows, name).counts].sort((x, y) => y - x).flatMap((n) => [n, n, n])) }));
   const shown = ridges.length ? ridges : steps;
-  const ridgeNote = shown.length ? `Each ridge is one ${ridges.length ? "number column of your table, from low values to high" : "category column of your table, from its most common value to its rarest"}: ${list(shown.map((r) => cut(r.name, 30)))}.` : "";
+  const ridgeNote = shown.length === 1 ? `The ridge shows how often each value of ${cut(shown[0].name, 30)} occurs, ${ridges.length ? "from low values to high" : "from the most common to the rarest"}.` : shown.length ? `Each ridge is one ${ridges.length ? "number column of your table, from low values to high" : "category column of your table, from its most common value to its rarest"}: ${list(shown.map((r) => cut(r.name, 30)))}.` : "";
 
   /* ---- Links ---- */
   onStage("Looking for links");
   const some = rows.length > 8000 ? sampleIndex(rows.length, 8000).map((i) => rows[i]) : rows;
   const candidates = fieldsOf(profile, some).filter((f) => !made.has(f.name));
   const fields = [...candidates].sort((x, y) => Number(y.name === main) - Number(x.name === main)).slice(0, 14).sort((x, y) => candidates.indexOf(x) - candidates.indexOf(y));
-  let links: Story["links"] = null;
+  let links = null as Story["links"];
   let linkTable: string[][] = [];
   const found = fields.length > 1 ? await attempt(run("links", [fields, "auto"])) : null;
-  if (found) {
+  await chapter("links", async () => {
+    if (!found) return;
     const ranked = found.names.flatMap((a, i) => found.names.slice(i + 1).flatMap((c, k) => { const link = found.cells[i][i + 1 + k]; return link && Number.isFinite(link.p) ? [{ a, b: c, link }] : []; }))
       .sort((p, q) => Math.abs(q.link.value) - Math.abs(p.link.value));
     linkTable = ranked.slice(0, 15).map(({ a, b: c, link }) => {
-      const both = profile.correlations.strongestPairs.find((q) => (q.colA === a && q.colB === c) || (q.colA === c && q.colB === a));
-      return [a, c, link.measure.replace(" η", "").replace(/ r$/, " correlation"), fixed2(link.value), both ? fixed2(both.spearman) : "–", pSay(link.p).replace(/^p (= )?/, ""), link.n.toLocaleString("en")];
+      const { columns: known, spearmanMatrix } = profile.correlations;
+      const rho = spearmanMatrix[known.indexOf(a)]?.[known.indexOf(c)];
+      return [a, c, link.measure.replace(" η", "").replace(/ r$/, " correlation"), fixed2(link.value), rho === undefined ? "–" : fixed2(rho), pSay(link.p).replace(/^p (= )?/, ""), link.n.toLocaleString("en")];
     });
     methods.push({ name: "Links", text: `Pearson’s correlation between two numbers, the correlation ratio between a number and a category, and Cramér’s V, corrected for bias, between two categories.${some.length < rows.length ? ` Worked out on ${some.length.toLocaleString("en")} rows drawn at random.` : ""} With ${ranked.length} ${ranked.length === 1 ? "pair" : "pairs"} compared, a few small p-values can appear by chance.` });
     const pairs = ranked.filter((r) => own.includes(r.a) && own.includes(r.b) && Math.abs(r.link.value) < 0.999);
     // The number people care about comes first, if it has a link worth telling
-    const star = pairs.find((r) => (r.a === main || r.b === main) && Math.abs(r.link.value) >= 0.5) ?? pairs[0];
+    const first = pairs.find((r) => (r.a === main || r.b === main) && Math.abs(r.link.value) >= 0.5) ?? pairs[0];
+    // Where two numbers have next to nothing to do with each other, a close link with a category says more
+    const faint = first && (first.link.p >= 0.05 || Math.abs(first.link.value) < 0.2) && ranked[0].link.p < 0.05 && Math.abs(ranked[0].link.value) >= 0.3;
+    const star = faint ? undefined : first;
     if (star) {
       const [x, y] = star.a === main ? [star.b, star.a] : star.b === main ? [star.a, star.b] : [star.a, star.b];
       const [vx, vy] = [numbersOf(rows, x), numbersOf(rows, y)];
       const both = Array.from(vx.keys()).filter((i) => Number.isFinite(vx[i]) && Number.isFinite(vy[i]));
       const r = pearson(both.map((i) => vx[i]), both.map((i) => vy[i]));
       const p = correlationP(r, both.length);
-      const [rx, ry] = [rangeOf(both.map((i) => vx[i])), rangeOf(both.map((i) => vy[i]))];
-      const near = both.filter((i) => vx[i] >= rx[0] && vx[i] <= rx[1] && vy[i] >= ry[0] && vy[i] <= ry[1]);
+      const [usualX, usualY] = [rangeOf(both.map((i) => vx[i])), rangeOf(both.map((i) => vy[i]))];
+      const near = both.filter((i) => vx[i] >= usualX[0] && vx[i] <= usualX[1] && vy[i] >= usualY[0] && vy[i] <= usualY[1]);
+      const [rx, ry] = [rangeOf(near.map((i) => vx[i]), false), rangeOf(near.map((i) => vy[i]), false)];
       const drawn = sampleIndex(near.length, 700).map((i) => near[i]);
       const [sx, sy] = [scale(...rx), scale(...ry)];
       const line = lineFit(both.map((i) => vx[i]), both.map((i) => vy[i]), 2);
       const ends = line && trimLine(line.x[0], line.y[0], line.x[1], line.y[1], rx, ry);
+      // Answers from 1 to 5 fall on a few places again and again. There, the size of a dot says how many rows it stands for.
+      const places = new Map<string, { at: [number, number]; n: number }>();
+      for (const i of near) { const k = `${vx[i]} ${vy[i]}`; const q = places.get(k); if (q) q.n++; else places.set(k, { at: [sx(vx[i]), sy(vy[i])], n: 1 }); }
+      const stacked = near.length >= 40 && places.size <= near.length * 0.4;
+      let fullest = 1;
+      for (const q of places.values()) fullest = Math.max(fullest, q.n);
+      const sizes = Array.from({ length: 8 }, (_, k) => Array.from(places.values()).filter((q) => Math.ceil(Math.sqrt(q.n / fullest) * 8) === k + 1).map((q) => q.at));
+      const dots: Layer[] = stacked
+        ? sizes.flatMap((at, k): Layer[] => (at.length ? [{ kind: "dots", at, tone: "blue", size: 1.4 + k * 1.05, fade: 0.55 }] : []))
+        : [{ kind: "dots", at: drawn.map((i) => [sx(vx[i]), sy(vy[i])]), tone: "blue", size: drawn.length > 300 ? 1.5 : 2.1, fade: drawn.length > 300 ? 0.45 : 0.6 }];
       const far = both.length - near.length;
       const calm = far ? pearson(near.map((i) => vx[i]), near.map((i) => vy[i])) : r;
       const pulled = far > 0 && Math.abs(calm - r) > 0.05 ? ` ${far === 1 ? "One far-off row pulls" : `${upper(word(far))} far-off rows pull`} this ${Math.abs(calm) > Math.abs(r) ? "down" : "up"}: without ${far === 1 ? "it" : "them"}, the correlation is ${b(fixed2(calm))}.` : "";
@@ -281,11 +318,11 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
           : `${upper(strong)} linked, with a correlation of ${b(fixed2(r))}. Knowing ${x} accounts for about ${b(pct(r * r))} of the differences in ${y}.${pulled} A link is not a cause: something else may drive both.`,
         plot: {
           x: axis(...rx), y: axis(...ry, 4), xTitle: x, yTitle: y, alt: `Scatter of ${y} against ${x}. Correlation ${fixed2(r)}.`,
-          layers: [{ kind: "dots", at: drawn.map((i) => [sx(vx[i]), sy(vy[i])]), tone: "blue", size: drawn.length > 300 ? 1.5 : 2.1, fade: drawn.length > 300 ? 0.45 : 0.6 }, ...(ends ? [{ kind: "line", at: ends.map(([p, q]) => [sx(p), sy(q)] as [number, number]), tone: "rose", width: 1.6 } as Layer] : [])],
+          layers: [...dots, ...(ends ? [{ kind: "line", at: ends.map(([p, q]) => [sx(p), sy(q)] as [number, number]), tone: "rose", width: 1.6 } as Layer] : [])],
         },
         twist: null, cross: null, names: found.names.map((n) => squeeze(n)), cells: found.cells.map((row) => row.map((c) => (c ? Math.round(c.value * 1000) / 1000 : 0))), 
-        top: ranked.slice(0, 8).map((q) => ({ a: q.a, b: q.b, value: q.link.value })),
-        note: `${drawn.length < near.length ? `${count(drawn.length, "row")} drawn at random, line fitted to all ${both.length.toLocaleString("en")}` : `${count(both.length, "row")}, with the best straight line`}.${far ? ` ${count(far, "far-off row lies", "far-off rows lie")} outside the picture but still count${far === 1 ? "s" : ""}.` : ""}`,
+        top: ranked.slice(0, 8).filter((q, i) => i < 3 || Math.abs(q.link.value) >= 0.1).map((q) => ({ a: q.a, b: q.b, value: q.link.value })),
+        note: `${drawn.length < near.length && !stacked ? `${count(drawn.length, "row")} drawn at random, line fitted to all ${both.length.toLocaleString("en")}` : `${count(both.length, "row")}, with the best straight line`}.${stacked ? " A larger dot stands for more rows with the same values." : ""}${far ? ` ${count(far, "far-off row lies", "far-off rows lie")} outside the picture but still count${far === 1 ? "s" : ""}.` : ""}`,
         tested: ranked.length,
       };
       terms.set("Correlation", "How closely two columns follow a straight line, from −1 (one falls as the other rises) through 0 (no line) to +1.");
@@ -299,10 +336,12 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
       const other = ranked.find((q) => Math.abs(q.link.value) >= 0.4 && q.link.value < 0 && !(q.a === star.a && q.b === star.b) && own.includes(q.a) && own.includes(q.b));
       if (other) questions.push(`${other.b} ${does(other.b, "tend")} to fall as ${other.a} ${does(other.a, "rise")}. Is that what you would expect?`);
     } else if (ranked.length) {
-      // No two numbers to draw against each other, but other columns can go together as well
+      // No two numbers worth drawing against each other, but other columns can go together as well
       const text = (n: string) => candidates.find((f) => f.name === n)?.kind === "label";
-      const pair = ranked.find((q) => text(q.a) && text(q.b) && q.link.p < 0.05 && Math.abs(q.link.value) >= 0.15);
+      const close = Math.abs(ranked[0].link.value) >= 0.3 && ranked[0].link.p < 0.05;
+      const pair = close && !(text(ranked[0].a) && text(ranked[0].b)) ? undefined : ranked.find((q) => text(q.a) && text(q.b) && q.link.p < 0.05 && Math.abs(q.link.value) >= 0.15);
       const top = pair ?? ranked[0];
+      const real = Boolean(pair) || close;
       let cross: NonNullable<Story["links"]>["cross"] = null;
       if (pair) {
         // The one with fewer values goes across
@@ -318,12 +357,13 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
         };
       }
       links = {
-        title: pair ? `${pair.a} and ${pair.b} go together` : "How the columns are linked", key: { big: fixed2(Math.abs(top.link.value)), small: pair ? "strength of the link, from 0 to 1" : `strongest link: ${top.a} and ${top.b}` }, plot: null, twist: null, note: "", cross,
-        text: pair ? `Of ${count(ranked.length, "pair")} of columns, ${ranked[0] === pair ? "this one is linked most closely" : "this is the closest between two categories"}. A link is not a cause: something else may drive both.` : `The closest of ${count(ranked.length, "link")} is between ${top.a} and ${top.b}. A link is not a cause: something else may drive both.`,
+        title: real ? `${top.a} and ${top.b} go together` : "How the columns are linked", key: { big: fixed2(Math.abs(top.link.value)), small: real ? "strength of the link, from 0 to 1" : `strongest link: ${top.a} and ${top.b}` }, plot: null, twist: null, note: "", cross,
+        text: real ? `Of ${count(ranked.length, "pair")} of columns, ${ranked[0] === top ? "this one is linked most closely" : "this is the closest between two categories"}. ${faint ? "No two numbers move together. " : ""}A link is not a cause: something else may drive both.` : `The closest of ${count(ranked.length, "link")} is between ${top.a} and ${top.b}. A link is not a cause: something else may drive both.`,
         names: found.names.map((n) => squeeze(n)), cells: found.cells.map((row) => row.map((q) => (q ? Math.round(q.value * 1000) / 1000 : 0))),
-        top: ranked.slice(0, 8).map((q) => ({ a: q.a, b: q.b, value: q.link.value })), tested: ranked.length,
+        top: ranked.slice(0, 8).filter((q, i) => i < 3 || Math.abs(q.link.value) >= 0.1).map((q) => ({ a: q.a, b: q.b, value: q.link.value })), tested: ranked.length,
       };
-      if (pair) findings.push({ title: links.title, text: `The link has a strength of ${fixed2(pair.link.value)}, where 0 is none and 1 is complete.`, chapter: "links" });
+      // A link with the main number has a chapter of its own
+      if (real && top.a !== main && top.b !== main) findings.push({ title: links.title, text: `The link has a strength of ${fixed2(Math.abs(top.link.value))}, where 0 is none and 1 is complete.`, chapter: "links" });
     }
     /* A link can turn around inside the groups of a category (Simpson's paradox) */
     const turned = pairs.filter((q) => Math.abs(q.link.value) >= 0.2 && q.link.p < 0.05).slice(0, 12).flatMap((q) => labels.map((by) => {
@@ -365,11 +405,12 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
       };
       findings.push({ title: `${a} and ${c}: the link turns around inside each ${by}`, text: `It is ${fixed2(link.value)} over all rows, but ${fixed2(inner)} within the groups.`, chapter: "twist" });
     }
-  }
+  }, () => { links = null; linkTable = []; });
 
   /* ---- Groups ---- */
-  let groups: Story["groups"] = null;
-  if (main && found) {
+  let groups = null as Story["groups"];
+  await chapter("groups", async () => {
+    if (!main || !found) return;
     const at = found.names.indexOf(main);
     const by = labels.filter((l) => l !== main && found.names.includes(l)).map((l) => ({ l, link: found.cells[at]?.[found.names.indexOf(l)] })).filter((q) => q.link && q.link.p < 0.05).sort((p, q) => q.link!.value - p.link!.value)[0]?.l;
     if (by) {
@@ -395,10 +436,10 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
           const title = `${main} ${does(main, "are")} highest where ${by} is ${first.name}`;
           const whole = own.filter((n) => n !== main).map((n) => { const all = numbersOf(rows, n); const q = sorted(finite(all)); return { n, all, mid: quantile(q, 0.5), width: quantile(q, 0.75) - quantile(q, 0.25) || sdOf(q) || 1 }; });
           const shown = kept.slice(0, 6);
-          const table = whole.map((w) => ({ name: w.n, all: num(w.mid), cells: shown.map((g) => { const at = l.levels.indexOf(g.name); const m = medianOf(Array.from(w.all).filter((x, i) => l.codes[i] === at && Number.isFinite(x))); return { text: num(m), lean: Number.isFinite(m) ? Math.max(Math.min((m - w.mid) / w.width, 1), -1) : 0 }; }) }));
+          const table = whole.map((w) => ({ name: w.n, all: num(w.mid), cells: shown.map((g) => { const at = l.levels.indexOf(g.name); const m = medianOf(Array.from(w.all).filter((x, i) => l.codes[i] === at && Number.isFinite(x))); return { text: num(m), lean: Number.isFinite(m) ? Math.max(Math.min((m - w.mid) / w.width, 1), -1) : 0 }; }) })).filter((t) => t.cells.some((c) => Math.abs(c.lean) >= 0.2));
           const apart = table.filter((t) => Math.abs(t.cells[0].lean) >= 0.35).sort((p, q) => Math.abs(q.cells[0].lean) - Math.abs(p.cells[0].lean)).slice(0, 4);
           const [up, down] = [apart.filter((t) => t.cells[0].lean > 0).map((t) => t.name), apart.filter((t) => t.cells[0].lean < 0).map((t) => t.name)];
-          const also = apart.length ? ` ${first.name} also comes with ${[up.length ? `high ${list(up)}` : "", down.length ? `low ${list(down)}` : ""].filter(Boolean).join(", and ")}.` : "";
+          const also = apart.length ? ` ${first.name} also comes with ${[up.length ? `high ${list(up)}` : "", down.length ? `low ${list(down)}` : ""].filter(Boolean).join(", and ")}.` : whole.length && !table.length ? " In the other numbers, the groups are about the same." : "";
           groups = {
             title, value: main, by,
             text: `The median there is ${b(num(hi))}${more}. ${test.effect?.size === "large" ? "The groups differ a lot" : test.effect?.size === "medium" ? "The groups differ clearly, but they overlap" : "The groups overlap so much that the group alone says little about a single row"}.${also}`,
@@ -422,14 +463,15 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
         }
       }
     }
-  }
+  }, () => { groups = null; });
 
   /* ---- Three numbers at once ---- */
-  let space: Story["space"] = null;
+  let space = null as Story["space"];
   const ranks = profile.correlations;
   const rank = (a: string, c: string) => ranks.spearmanMatrix[ranks.columns.indexOf(a)]?.[ranks.columns.indexOf(c)] || 0;
   const others = own.filter((n) => n !== main && ranks.columns.includes(n));
-  if (others.length > 1 && ranks.columns.includes(main) && rows.length >= 60) {
+  await chapter("three numbers", async () => {
+    if (others.length < 2 || !ranks.columns.includes(main) || rows.length < 60) return;
     const x = [...others].sort((p, q) => Math.abs(rank(q, main)) - Math.abs(rank(p, main)))[0];
     // What a second number says that the first does not. Two that agree would only draw a line.
     const adds = (n: string) => (rank(n, main) - rank(x, main) * rank(x, n)) / Math.sqrt((1 - rank(x, main) ** 2) * (1 - rank(x, n) ** 2) || Infinity);
@@ -443,30 +485,41 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
     const boxes = [0, 1, 2].map((j) => [0, 1, 2].map((i) => at.filter((k) => third(vx[k], tx) === i && third(vy[k], ty) === j).map((k) => vz[k])));
     const known = boxes.flatMap((r, j) => r.flatMap((v, i) => (v.length >= 5 ? [{ i, j, mid: medianOf(v) }] : []))).sort((p, q) => p.mid - q.mid);
     const [low, top] = [known[0], known[known.length - 1]];
-    if (y && known.length >= 6 && tx[0] < tx[1] && ty[0] < ty[1] && top.mid > low.mid) {
+    // Only what chance would hardly bring about is worth a page
+    const sure = (r: number, of: number) => Math.abs(Math.atanh(Math.max(Math.min(r, 0.9999), -0.9999))) * Math.sqrt(Math.max(at.length - 2 - of, 1));
+    const linked = Math.abs(rank(x, main)) >= 0.2 && sure(rank(x, main), 1) > 3.3;
+    if (y && linked && known.length >= 6 && tx[0] < tx[1] && ty[0] < ty[1] && top.mid > low.mid) {
       const LEVEL = ["low", "in the middle", "high"];
-      const where = (q: typeof top) => (q.i === q.j ? `both ${x} and ${y} are ${LEVEL[q.i]}` : `${x} ${does(x, "are")} ${LEVEL[q.i]} and ${y} ${does(y, "are")} ${LEVEL[q.j]}`);
+      const where = (q: { i: number; j: number }) => (q.i === q.j ? `both ${x} and ${y} are ${LEVEL[q.i]}` : `${x} ${does(x, "are")} ${LEVEL[q.i]} and ${y} ${does(y, "are")} ${LEVEL[q.j]}`);
       // How far the main number moves from the lowest to the highest third of one, at the same level of the other
       const moves = (of: (k: number) => number[][]) => { const d = [0, 1, 2].flatMap((k) => { const [p, , q] = of(k); return p.length >= 5 && q.length >= 5 ? [medianOf(q) - medianOf(p)] : []; }); return d.length ? Math.abs(meanOf(d)) : 0; };
       const [byX, byY] = [moves((k) => boxes[k]), moves((k) => boxes.map((r) => r[k]))];
-      const alone = byY < byX * 0.2;
+      const rises: [boolean, boolean] = [rank(x, main) > 0, adds(y) > 0];
+      const alone = sure(adds(y), 2) < 2.6 || byY < byX * 0.2;
       const ends = [0, 2].map((i) => medianOf(at.filter((k) => third(vx[k], tx) === i).map((k) => vz[k])));
+      // From one corner of the table to the opposite one, where those are about its lowest and its highest place
+      const corner = (up: boolean) => known.find((q) => q.i === (up === rises[0] ? 2 : 0) && q.j === (up === rises[1] ? 2 : 0));
+      const [from, to] = [corner(false), corner(true)];
+      const near = (top.mid - low.mid) * 0.15;
       space = {
-        x, y, main, rises: [rank(x, main) > 0, adds(y) > 0], file: "", title: alone ? `${x} ${does(x, "say")} more about ${main} than ${y} ${isMany(y) ? "do" : "does"}` : `${main} over ${x} and ${y}`,
+        x, y, main, rises, file: "", title: alone ? `${x} ${does(x, "say")} more about ${main} than ${y} ${isMany(y) ? "do" : "does"}` : `${x} and ${y} say more together`,
         text: alone
           ? `From low to high ${x}, the median of ${main} goes from ${b(num(ends[0]))} to ${b(num(ends[1]))}. At the same ${x}, ${y} ${does(y, "make")} little difference.`
-          : `${main} ${does(main, "are")} highest where ${where(top)}, with a median of ${b(num(top.mid))}, and lowest where ${where(low)}, with ${b(num(low.mid))}.`,
+          : `${from && to && from.mid - low.mid <= near && top.mid - to.mid <= near
+            ? `The median of ${main} climbs from ${b(num(from.mid))} where ${where(from)} to ${b(num(to.mid))} ${from.i === from.j ? `where both are ${LEVEL[to.i]}` : "where it is the other way round"}.`
+            : `${main} ${does(main, "are")} highest where ${where(top)}, with a median of ${b(num(top.mid))}, and lowest where ${where(low)}, with ${b(num(low.mid))}.`}${byY > 0 ? ` At the same ${x}, ${y} still ${does(y, "make")} a difference of about ${b(num(byY, 2))}.` : ""}`,
         across: spans(tx),
         rows: [2, 1, 0].map((j) => ({ name: `${y} ${spans(ty)[j]}`, cells: boxes[j].map((v) => ({ text: v.length >= 5 ? num(medianOf(v)) : "–", n: count(v.length, "row"), share: v.length >= 5 ? (medianOf(v) - low.mid) / (top.mid - low.mid) : 0 })) })),
         note: "", tableNote: `The median of ${main}, with ${x} and ${y} each split into three parts of about equal size.`,
       };
     }
-  }
+  }, () => { space = null; });
 
   /* ---- Time ---- */
-  let time: Story["time"] = null;
+  let time = null as Story["time"];
   const when = profile.datetimeColumns[0];
-  if (when && main) {
+  await chapter("time", async () => {
+    if (!when || !main) return;
     onStage("Following it through time");
     const times = timesOf(rows, when);
     const step = usualStep(times);
@@ -519,7 +572,7 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
             ...(forecast ? [{ kind: "area", top: pairs(forecast.times, forecast.high), low: pairs(forecast.times, forecast.low), tone: "ink", fade: 0.1 } as Layer] : []),
             { kind: "line", at: pairs(series.times, series.values, thin), tone: "amber", width: n > 24 ? 0.7 : 1.6, fade: n > 24 ? 0.5 : 1 },
             ...(n > 24 ? [{ kind: "line", at: pairs(series.times, r.parts.trend, thin), tone: "amber", width: 2 } as Layer] : []),
-            ...(forecast ? [{ kind: "line", at: pairs([series.times[n - 1], ...forecast.times], [series.values[n - 1], ...forecast.values]), tone: "ink", width: 1.3 } as Layer] : []),
+            ...(forecast ? [{ kind: "line", at: pairs(forecast.times, forecast.values), tone: "ink", width: 1.3 } as Layer] : []),
             { kind: "dots", at: r.odd.slice(0, 40).map((i) => [sx(series.times[i]), sy(series.values[i])]), tone: "rose", size: 2.6, fade: 1 },
             ...(forecast ? [{ kind: "note", at: [1, 1], text: "Forecast", tone: "ink", side: "right" } as Layer] : []),
           ],
@@ -541,18 +594,19 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
         outlook: forecast ? `${n > 24 ? "The thick line is the long-term course. " : ""}The black line is a forecast for the next ${count(forecast.values.length, unit)}: ${b(num(meanOf(forecast.values)))} per ${unit} on average, with a band that should hold 95% of them.${trial ? ` Tested on the last ${count(trial.truth.length, unit)} as if they were unknown, it was off by ${Number.isFinite(trial.mape) ? b(pct(trial.mape)) : num(trial.mae)} on average, ${better ? "better than simply repeating the last round" : "no better than simply repeating the last round, so treat it as a rough guide"}.` : ""}${cut ? ` ${upper(count(cut, "point lies", "points lie"))} outside the picture and ${cut === 1 ? "is" : "are"} drawn at its edge.` : ""}${short1 === null ? "" : ` The last ${unit}, ${day(short1, step)}, has too few rows to be complete and is left out.`}` : "",
       };
       if (r.season > 1 || moves) findings.push({ title, text: r.season > 1 ? `The pattern repeats every ${r.season} ${unit}s${moves ? `, on top of a long-term ${size > 0 ? "rise" : "fall"}` : ""}.` : `The change is about ${num(Math.abs(size))} over the whole period.`, chapter: "time" });
-      methods.push({ name: "Time", text: `One value for each ${unit}, the ${how === "sum" ? "sum" : "mean"} of its rows. The trend is tested by Mann and Kendall’s test with Sen’s slope, the rhythm is found from the autocorrelation, and the forecast comes from damped Holt–Winters smoothing.${r.odd.length ? " The long-term course is drawn without unusual points." : ""}${r.odd.length && forecast ? " The forecast is fitted without unusual points, but tested on the real values." : ""}` });
+      methods.push({ name: "Time", text: `One value for each ${unit}, the ${how === "sum" ? "sum" : "mean"} of its rows. The trend is tested by Mann and Kendall’s test with Sen’s slope, the rhythm is found from the autocorrelation, and the forecast comes from Holt–Winters smoothing, with a trend only where the series has one.${r.odd.length ? " The long-term course is drawn without unusual points." : ""}${r.odd.length && forecast ? " The forecast is fitted without unusual points, but tested on the real values." : ""}` });
       if (r.season > 1) clauses.push(named ? `${does(main, "peak")} ${step === "day" ? "on" : step === "hour" ? "at" : "in"} ${plural(names[top])}` : `${does(main, "repeat")} every ${r.season} ${unit}s`);
       if (r.odd.length) questions.push(`What happened on ${list(r.odd.slice(0, 3).map((i) => day(series.times[i], step)))}? ${r.odd.length === 1 ? "That value is" : "Those values are"} far from the usual course.`);
       terms.set("Forecast band", "The range that should hold the true value 95 times out of 100, if the past is a fair guide.");
     }
-  }
+  }, () => { time = null; });
 
   /* ---- Model ---- */
-  let model: Story["model"] = null;
+  let model = null as Story["model"];
   const outcome = OUTCOMES.flatMap((w) => groupable(profile, 10).filter((g) => w.test(g) && !made.has(g)))[0];
   const target = outcome ?? main;
-  if (target && rows.length >= 40) {
+  await chapter("prediction", async () => {
+    if (!target || rows.length < 40) return;
     onStage("Comparing four models");
     const kind: Field["kind"] = outcome ? "label" : "number";
     const inputs = fieldsOf(profile, rows).filter((f) => f.name !== target && !made.has(f.name));
@@ -571,6 +625,8 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
       const needs = drops.filter((d) => d.drop / sum >= 0.01).slice(0, 6);
       const idle = inputs.length - needs.length;
       const useful = number ? best.main >= 0.2 : best.main >= 0.65;
+      // What such a model leans on would only be noise
+      const none = number ? best.main < 0.05 : best.main < 0.55;
       const title = !useful ? `${target} can’t be predicted well from this table` : drops.length ? `${drops[0].from} ${does(drops[0].from, "say")} the most about ${target}` : `${target} can be predicted`;
       // A few far-off targets can decide the whole score, so the reader gets to see it without them
       let caution = "";
@@ -619,27 +675,28 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
           layers: [...(numeric ? [{ kind: "line", at: points, tone: "violet", width: 1.8 } as Layer] : []), { kind: "dots", at: numeric ? [] : points, tone: "violet", size: 3.4, fade: 1 }],
         };
       }
-      methods.push({ name: "Prediction", text: `${number ? "A linear model" : "Logistic regression"}, a decision tree, a random forest and gradient boosting, scored by ${compared.folds}-fold cross-validation on ${count(compared.rows.length, "row")}${compared.rows.length < compared.all ? ` drawn from ${compared.all.toLocaleString("en")}` : ""}. What a model leans on is measured by shuffling one column at a time in rows held back from training.` });
+      methods.push({ name: "Prediction", text: `${number ? "A linear model" : "Logistic regression"}, a decision tree, a random forest and gradient boosting, scored by ${compared.folds}-\u2060fold cross-validation on ${count(compared.rows.length, "row")}${compared.rows.length < compared.all ? ` drawn from ${compared.all.toLocaleString("en")}` : ""}. What a model leans on is measured by shuffling one column at a time in rows held back from training.` });
       model = {
-        title, key: { big: fixed2(best.main), small: number ? "R² of the best model, out of 1" : "AUC of the best model, out of 1" }, measure: number ? "R², where 1 is perfect and 0 is no better than the average" : "AUC, where 1 is perfect and 0.5 is a coin toss",
-        text: number
-          ? `Four models tried to predict ${target} for rows they had not seen. The best, ${called(best.id)}, explains ${b(pct(Math.max(best.main, 0)))} of its variation and is off by ${b(num(best.metrics.MAE))} on average.`
+        title, key: none ? { big: "None", small: "of the models beats a guess" } : { big: fixed2(best.main), small: number ? "R² of the best model, out of 1" : "AUC of the best model, out of 1" }, measure: number ? "R², where 1 is perfect and 0 is no better than the average" : "AUC, where 1 is perfect and 0.5 is a coin toss",
+        text: none ? `Four models tried to predict ${target} for rows they had not seen. None did better than always naming the ${number ? "average" : "most common answer"}, so the other columns say next to nothing about it.`
+          : number ? `Four models tried to predict ${target} for rows they had not seen. The best, ${called(best.id)}, explains ${b(pct(Math.max(best.main, 0)))} of its variation and is off by ${b(num(best.metrics.MAE))} on average.`
           : `Four models tried to predict ${target} for rows they had not seen. The best, ${called(best.id)}, is right for ${b(pct(best.metrics.Accuracy))} of them. Always naming the most common answer would be right for ${pct(compared.board.find((m) => m.id === "baseline")?.metrics.Accuracy ?? NaN)}.`,
         board: compared.board.map((m) => ({ name: nameOf(m.id), score: Math.min(Math.max(m.main, 0), 1), label: fixed2(m.main), best: m.id === best.id })),
-        needs: needs.map((d) => ({ name: d.from, share: d.drop / sum, label: pct(d.drop / sum) })),
+        needs: (none ? [] : needs).map((d) => ({ name: d.from, share: d.drop / sum, label: pct(d.drop / sum) })),
         needsNote: `Each column’s share of the accuracy that is lost when it is shuffled.${idle > 0 && needs.length ? ` The other ${idle === 1 ? "column adds" : `${word(idle)} columns add`} next to nothing.` : ""}`,
-        plot, caution, effect, effectTitle: lead1 ? `What the model learned about ${lead1.from}` : "", effectNote: lead1 ? `All other columns stay as they are. This is what the model expects, not proof of what would happen if you changed ${lead1.from}.` : "",
+        plot: none ? null : plot, caution, effect: none ? null : effect, effectTitle: lead1 ? `What the model learned about ${lead1.from}` : "", effectNote: lead1 ? `All other columns stay as they are. This is what the model expects, not proof of what would happen if you changed ${lead1.from}.` : "",
       };
       if (useful) findings.push({ title, text: number ? `A model explains ${pct(best.main)} of the variation in rows it had not seen${calmer}.` : `A model names the right ${target} for ${pct(best.metrics.Accuracy)} of rows it had not seen.`, chapter: "model" });
       terms.set(number ? "R²" : "AUC", number ? "The share of the differences in a number that a model explains. It is measured on rows the model had not seen." : "How often a model gives the higher chance to the right one of two rows from different classes.");
     }
-  }
+  }, () => { model = null; });
 
   /* ---- Families of rows ---- */
-  let families: Story["families"] = null;
+  let families = null as Story["families"];
   let odd: Story["odd"] = [];
   const shapeFields = own.filter((n) => n !== outcome).slice(0, 20).map((n) => fieldOf(profile, rows, n, "number"));
-  if (shapeFields.length >= 3 && rows.length >= 40) {
+  await chapter("similar rows", async () => {
+    if (shapeFields.length < 3 || rows.length < 40) return;
     onStage("Grouping similar rows");
     const [tries, shape] = await Promise.all([attempt(run("counts", [shapeFields, rows.length])), attempt(run("shape", [shapeFields, rows.length]))]);
     const best = tries?.reduce((m, t) => (t.silhouette > m.silhouette ? t : m));
@@ -652,7 +709,7 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
       const total = split.profile.reduce((s, g) => s + g.size, 0);
       families = {
         title: `The rows fall into ${word(split.groups)} groups`, key: { big: String(split.groups), small: "groups of similar rows" },
-        text: `The groups were found from the numbers alone, by putting similar rows together. ${best.silhouette >= 0.5 ? "They are clearly apart" : best.silhouette >= 0.3 ? "They are distinct, but touch at the edges" : "They overlap, so see them as tendencies, not as types"}. On this map, rows that resemble each other lie close together.`,
+        text: `The groups were found from the numbers alone, by putting similar rows together. ${best.silhouette >= 0.5 ? "They are clearly apart" : best.silhouette >= 0.3 ? "They are distinct, but touch at the edges" : "They overlap, so see them as tendencies, not as types"}. On this map, similar rows lie close together.`,
         plot: {
           x: [], y: [], xTitle: "Main direction of difference", yTitle: "Second direction", alt: `Map of the rows in ${split.groups} groups.`,
           layers: split.profile.slice(0, 5).map((_, g) => ({ kind: "dots", at: at.filter((i) => split.group[i] === g).map((i) => [sx(scores[i][0]), sy(scores[i][1])] as [number, number]), tone: TONES[g], size: 1.7, fade: 0.55 })),
@@ -681,7 +738,7 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
       methods.push({ name: "Unusual rows", text: "An isolation forest of 150 trees. Rows that random cuts separate quickly from all others come first." });
       terms.set("SD, standard deviation", "The usual distance from the average. In many tables, a value more than three of them away is rare.");
     }
-  }
+  }, () => { families = null; odd = []; });
 
   /* ---- What to do next ---- */
   const advice = suggestSteps(profile, rows).slice(0, 5).map((s) => ({ title: s.title, text: `${s.why}.` }));
@@ -690,23 +747,25 @@ export async function storyOf({ profile, rows, insights, steps: applied, before,
     { big: rows.length.toLocaleString("en"), small: `rows with ${count(profile.columnCount, "column")} each` },
     { big: `${score}`, small: "out of 100 for data quality" },
     ...(links && links.top[0] && own.length > 1 ? [{ big: fixed2(Math.abs(links.top[0].value)), small: `strongest link: ${links.top[0].a} and ${links.top[0].b}` }] : []),
-    ...(model ? [{ big: model.key.big, small: `${model.measure.slice(0, 3).replace(",", "")} of the best model for ${target}` }] : []),
+    ...(model && model.key.big !== "None" ? [{ big: model.key.big, small: `${model.measure.slice(0, 3).replace(",", "")} of the best model for ${target}` }] : [{ big: pct(rows.filter((r) => profile.columns.every((c) => r[c.name] !== null && r[c.name] !== "")).length / (rows.length || 1)), small: "of rows have no empty cell" }]),
   ];
+  const usual = profile.columns.find((c) => c.name === main)?.numStats;
+  if (main4.length < 4 && usual) main4.splice(2, 0, { big: num(usual.median), small: `typical ${main}: half of the rows lie below it` });
   const spoken = clauses.filter(Boolean).slice(0, 3);
-  const lead = main && spoken.length ? `${main} ${list(spoken)}.` : findings[0] ? `${findings[0].title}.` : `${upper(count(rows.length, "row"))} and ${count(profile.columnCount, "column")}, with no strong pattern yet.`;
+  const lead = main && spoken.length ? `${main} ${list(spoken)}.` : findings[0] ? `${findings[0].title}.` : usual && rows.length >= 20 ? `${main} ${does(main, "are")} typically ${num(usual.median)}.` : `${upper(count(rows.length, "row"))} and ${count(profile.columnCount, "column")}, with no strong pattern yet.`;
 
   const withStats = profile.columns.filter((c) => c.type === "numerical" && c.numStats);
   const good = applied.filter((d) => !d.error).length;
   return {
     name: profile.name.replace(/\.(csv|tsv|txt|json|xlsx?)$/i, "").replace(/_+/g, " ").trim() || "Your data", date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), source,
     size: `${count(rows.length, "row")}, ${count(profile.columnCount, "column")}`,
-    ridges: shown, ridgeNote, lead, caveat: rows.length < 50 ? `With only ${count(rows.length, "row")}, take every finding as a hint, not as a fact.` : "", facts: main4, findings: findings.slice(0, 5), start, health, columns, moreColumns: Math.max(profile.columns.length - MOST_CARDS, 0),
+    ridges: shown, ridgeNote, lead, caveat: rows.length < 50 ? `With only ${count(rows.length, "row")}, take every finding as a hint, not as a fact.` : "", facts: main4, findings: findings.slice(0, 5), start, health, columns, moreColumns: Math.max(profile.columns.length - cards, 0),
     links, groups, space, time, model, families, odd, gallery: null,
     recipe: applied.map((d) => ({ text: d.text, rows: d.error ? `Skipped: ${d.error}` : count(d.rows, "row"), skipped: Boolean(d.error) })),
     recipeText: good ? `${upper(count(good, "step"))} took the table from ${count(before.rows, "row")} and ${count(before.headers.length, "column")} to ${count(rows.length, "row")} and ${count(profile.columnCount, "column")}. The original is untouched.` : "Nothing was changed. This report describes the table exactly as it was opened.",
     next: advice, questions: questions.slice(0, 5),
     tables: {
-      schema: profile.columns.map((c) => [c.name, c.isConstant ? "Constant" : c.isPotentialId ? "Identifier" : { numerical: "Number", categorical: "Category", boolean: "Yes or no", datetime: "Date" }[c.type as string] ?? c.type, c.rawTypeInfo, c.count.toLocaleString("en"), c.missingCount ? `${c.missingCount.toLocaleString("en")} (${c.missingPct}%)` : "0", c.uniqueCount.toLocaleString("en")]),
+      schema: profile.columns.map((c) => [full[c.name] ?? c.name, c.isConstant ? "Constant" : c.isPotentialId ? "Identifier" : { numerical: "Number", categorical: "Category", boolean: "Yes or no", datetime: "Date" }[c.type as string] ?? c.type, c.rawTypeInfo, c.count.toLocaleString("en"), c.missingCount ? `${c.missingCount.toLocaleString("en")} (${c.missingPct}%)` : "0", c.uniqueCount.toLocaleString("en")]),
       numbers: withStats.map((c) => { const q = c.numStats!; return [c.name, num(q.mean), num(q.stdDev), num(q.min), num(q.q1), num(q.median), num(q.q3), num(q.max), fixed2(q.skewness), fixed2(q.kurtosis)]; }),
       fences: withStats.map((c) => { const q = c.numStats!; return [c.name, num(q.lowerFence), num(q.upperFence), q.iqrOutlierCount.toLocaleString("en"), q.zScoreOutlierCount.toLocaleString("en")]; }),
       labels: profile.columns.filter((c) => (c.type === "categorical" || c.type === "boolean") && c.catStats && !c.isPotentialId).map((c) => [c.name, c.uniqueCount.toLocaleString("en"), c.catStats!.frequencies.slice(0, 5).map((f) => `${cut(String(f.value), 36)} (${pct(f.pct / 100)})`).join(", ")]),

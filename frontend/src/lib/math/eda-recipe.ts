@@ -560,7 +560,7 @@ export function suggestSteps(profile: DatasetProfile, rows: DataRow[]): Suggesti
     const s = c.numStats!;
     const far = extremes(rows, c.name, s.q1, s.q3);
     if (far && far < c.count * 0.02) add(`Cap ${plural(far, "extreme value")} in ${c.name}`, "Beyond 3 × IQR, where a typing error is likely", { type: "outliers", column: c.name, method: "iqr", threshold: 3, treatment: "winsorize" });
-    else if (Math.abs(s.skewness) > 1.5 && c.uniqueCount > 12) add(`Even out ${c.name}`, `Skewness is ${s.skewness}. A power transform brings it near zero`, { type: "scale", column: c.name, method: "yeo" });
+    else if (Math.abs(s.skewness) > 1.5 && c.uniqueCount > 12) add(`Even out ${c.name}`, `Skewness is ${s.skewness.toFixed(1)}. A power transform brings it near zero`, { type: "scale", column: c.name, method: "yeo" });
   }
   for (const c of profile.columns) if (c.missingCount && !idle.includes(c)) {
     if (c.numStats) {

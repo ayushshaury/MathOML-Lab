@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 import { SAMPLE_DATASETS } from "./eda";
 import { paired, pearson as correlate, ranksOf, sampleIndex } from "./eda-stats";
+import { readDate } from "./eda-time";
 
 export const EDA_LIMITS = {
   MAX_FILE_BYTES: 15 * 1024 * 1024, // 15 MB
@@ -181,15 +182,23 @@ export function parseNumericToken(val: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** The same few dates and words fill most columns, so what was found out about them is kept */
+const knownDates = new Map<string, boolean>();
 function isLikelyDateString(s: string): boolean {
-  const trimmed = s.trim();
-  if (trimmed.length < 6 || trimmed.length > 40) return false;
-  if (!/[-/:]/.test(trimmed)) return false;
-  if (!/^\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}/.test(trimmed)) {
-    return false;
-  }
-  return !Number.isNaN(Date.parse(trimmed));
+  const known = knownDates.get(s);
+  if (known !== undefined) return known;
+  const found = looksLikeDate(s);
+  if (knownDates.size < 5000) knownDates.set(s, found);
+  return found;
 }
+function looksLikeDate(s: string): boolean {
+  const trimmed = s.trim();
+  if (trimmed.length < 6 || trimmed.length > 40 || !/^(?:\d|[a-z]{3,9}[\s,.'-])/i.test(trimmed) || !/\d\d/.test(trimmed)) return false;
+  return Number.isFinite(readDate(trimmed, true)) || Number.isFinite(readDate(trimmed, false));
+}
+
+/** 2010-11 can be November 2010, or a year that runs from April 2010 to March 2011 */
+const isSplitYear = (s: string) => /^\d{4}[-/]\d{2}$/.test(s) && (Number(s.slice(0, 4)) + 1) % 100 === Number(s.slice(5));
 
 function looksLikeDataValueNotHeader(token: string): boolean {
   const t = token.trim();
@@ -206,6 +215,7 @@ function inferColumnTypeFromStrings(values: string[]): ColumnSemanticType {
   let numCount = 0;
   let boolCount = 0;
   let dateCount = 0;
+  let splitYears = 0;
 
   for (const val of nonEmpty) {
     const low = val.toLowerCase();
@@ -219,13 +229,14 @@ function inferColumnTypeFromStrings(values: string[]): ColumnSemanticType {
     }
     if (isLikelyDateString(val)) {
       dateCount++;
+      if (isSplitYear(val)) splitYears++;
     }
   }
 
   const n = nonEmpty.length;
   if (boolCount / n >= 0.9) return "boolean";
   if (numCount / n >= 0.85) return "numerical";
-  if (dateCount / n >= 0.85) return "datetime";
+  if (dateCount / n >= 0.85 && splitYears < dateCount) return "datetime";
   return "categorical";
 }
 
@@ -330,12 +341,14 @@ export function parseCsvText(rawInput: string, fileName = "uploaded_dataset.csv"
     dynamicTyping: false,
   });
 
-  if (result.errors && result.errors.length > 0) {
-    const fatal = result.errors.find((e) => e.type === "Delimiter" || e.type === "Quotes");
+  // A file with one column has no separator to find
+  const irregular = result.errors.filter((e) => e.code !== "UndetectableDelimiter");
+  if (irregular.length > 0) {
+    const fatal = irregular.find((e) => e.type === "Delimiter" || e.type === "Quotes");
     if (fatal && result.data.length === 0) {
       throw new Error(`Invalid CSV format near row ${fatal.row ?? 0}: ${fatal.message}`);
     }
-    warnings.push(`Parser noticed ${result.errors.length} formatting irregularity(ies): ${result.errors[0].message}`);
+    warnings.push(`${plural(irregular.length, "line is", "lines are")} not formatted like the others. ${irregular[0].row === undefined ? "" : `Line ${(irregular[0].row + 1).toLocaleString("en")}: `}${irregular[0].message}.`);
   }
 
   const rawMatrix = result.data.filter((row) => Array.isArray(row) && row.some((c) => String(c ?? "").trim() !== ""));
@@ -505,8 +518,9 @@ export function computeNumericalStats(values: PrimitiveCell[]): NumericalStats |
     upperFence: tidyNum(upperFence),
     iqrOutlierCount,
     zScoreOutlierCount,
-    skewness: roundNum(skewness, 3),
-    kurtosis: roundNum(kurtosis, 3),
+    // Kept long, since rounding twice would turn 0.3149 into 0.32
+    skewness: roundNum(skewness, 6),
+    kurtosis: roundNum(kurtosis, 6),
   };
 }
 
@@ -637,6 +651,7 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[],
     let intMatches = 0;
     let boolMatches = 0;
     let dateMatches = 0;
+    let splitYears = 0;
 
     for (const v of colValues) {
       if (v === null || v === undefined || (typeof v === "string" && isMissingRaw(v))) {
@@ -664,6 +679,7 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[],
           if (Number.isInteger(parseNumericToken(s)!)) intMatches++;
         } else if (isLikelyDateString(s)) {
           dateMatches++;
+          if (isSplitYear(s)) splitYears++;
         }
       }
     }
@@ -682,7 +698,7 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[],
       } else if (numMatches / validCount >= 0.85) {
         type = "numerical";
         rawTypeInfo = intMatches === numMatches ? "int64" : "float64";
-      } else if (dateMatches / validCount >= 0.85) {
+      } else if (dateMatches / validCount >= 0.85 && splitYears < dateMatches) {
         type = "datetime";
         rawTypeInfo = "datetime64";
       }
@@ -764,7 +780,7 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[],
     for (let j = i + 1; j < corrCols.length; j++) {
       const [x, y] = paired(columnsOf[i], columnsOf[j]);
       const n = x.length;
-      const pearson = n < 2 ? 0 : roundNum(correlate(x, y), 4);
+      const pearson = n < 2 ? 0 : roundNum(correlate(x, y), 6);
       let spearman = 0;
       if (n >= 2) {
         // Full columns are ranked only once. With gaps, each pair needs ranks of its own, so a long table is sampled
@@ -774,7 +790,7 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[],
           spearman = correlate(ranksOf(p).ranks, ranksOf(q).ranks);
         }
       }
-      spearman = roundNum(spearman, 4);
+      spearman = roundNum(spearman, 6);
       pearsonMatrix[i][j] = pearsonMatrix[j][i] = pearson;
       spearmanMatrix[i][j] = spearmanMatrix[j][i] = spearman;
       pairs.push({ colA: corrCols[i], colB: corrCols[j], pearson, spearman, n });
@@ -855,18 +871,18 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
   });
 
   const validNumericCols = profile.columns.filter((c) => c.type === "numerical" && c.numStats && !c.isPotentialId);
-  if (validNumericCols.length >= 2) {
-    const sortedByMean = [...validNumericCols].sort((a, b) => (b.numStats!.mean ?? 0) - (a.numStats!.mean ?? 0));
-    const highest = sortedByMean[0];
-    const lowest = sortedByMean[sortedByMean.length - 1];
+  // What counts for a distance is how far the values spread, not how large they are
+  const bySpread = validNumericCols.filter((c) => c.numStats!.stdDev > 0).sort((a, b) => b.numStats!.stdDev - a.numStats!.stdDev);
+  const [widest, narrowest] = [bySpread[0], bySpread[bySpread.length - 1]];
+  if (bySpread.length > 1 && widest.numStats!.stdDev >= narrowest.numStats!.stdDev * 10) {
     insights.push({
-      id: "highest_lowest_averages",
+      id: "different_scales",
       category: "comparison",
       severity: "info",
-      title: `Columns differ in scale, from ${lowest.name} to ${highest.name}`,
+      title: `Columns differ in scale, from ${narrowest.name} to ${widest.name}`,
       explanation: "Bring them to one scale before methods that measure distance, such as clustering or nearest neighbours.",
-      evidence: `${highest.name}: mean ${brief(highest.numStats!.mean)}, standard deviation ${brief(highest.numStats!.stdDev)}. ${lowest.name}: mean ${brief(lowest.numStats!.mean)}, standard deviation ${brief(lowest.numStats!.stdDev)}`,
-      columns: [highest.name, lowest.name],
+      evidence: `The standard deviation is ${brief(narrowest.numStats!.stdDev)} in ${narrowest.name} and ${brief(widest.numStats!.stdDev)} in ${widest.name}`,
+      columns: [widest.name, narrowest.name],
     });
   }
 
@@ -932,25 +948,27 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
     });
   }
 
+  // A scale with a few steps, such as a rating, has no outliers, and neither do a handful of rows
   const outlierCols = validNumericCols
-    .filter((c) => c.numStats!.iqrOutlierCount > 0)
+    .filter((c) => c.numStats!.iqrOutlierCount > 0 && c.uniqueCount > 10)
     .sort((a, b) => b.numStats!.iqrOutlierCount - a.numStats!.iqrOutlierCount);
   if (outlierCols.length > 0) {
     const topOut = outlierCols[0];
     const s = topOut.numStats!;
+    const furthest = s.max - s.upperFence >= s.lowerFence - s.min ? s.max : s.min;
     insights.push({
       id: `outliers_${topOut.name}`,
       category: "outliers",
       severity: "warning",
       title: `${plural(outlierCols.length, "number column has", "number columns have")} outliers`,
       explanation: "They lie more than 1.5 times the middle half's width outside it. Look at them before you cap or remove them in Prepare.",
-      evidence: `Most in ${topOut.name}: ${s.iqrOutlierCount.toLocaleString("en")} outside ${brief(s.lowerFence)} to ${brief(s.upperFence)}, largest value ${brief(s.max)}`,
+      evidence: `Most in ${topOut.name}: ${s.iqrOutlierCount.toLocaleString("en")} outside ${brief(s.lowerFence)} to ${brief(s.upperFence)}, the furthest at ${brief(furthest)}`,
       columns: outlierCols.slice(0, 3).map((c) => c.name),
     });
   }
 
   const skewedCols = validNumericCols
-    .filter((c) => Math.abs(c.numStats!.skewness) >= 0.85)
+    .filter((c) => Math.abs(c.numStats!.skewness) >= 0.85 && c.count >= 10)
     .sort((a, b) => Math.abs(b.numStats!.skewness) - Math.abs(a.numStats!.skewness));
   if (skewedCols.length > 0) {
     const topSkew = skewedCols[0];
@@ -1641,7 +1659,7 @@ export function applyTransformation(
       const col = action.column;
       const nums = rows.map((r) => r[col]).filter((v): v is number => typeof v === "number");
       if (nums.length === 0) throw new Error(`${col} has no numbers.`);
-      const minVal = Math.min(...nums);
+      const minVal = nums.reduce((a, b) => Math.min(a, b));
       if (minVal < 0) {
         throw new Error(`${col} goes down to ${brief(minVal)}, and a log needs values from 0 up. Use a power transform instead.`);
       }

@@ -64,8 +64,6 @@
     "embla-carousel-react": "^8.6.0",
     "framer-motion": "^12.23.2",
     "input-otp": "^1.4.2",
-    "jspdf": "^4.2.1",
-    "jspdf-autotable": "^5.0.9",
     "katex": "^0.19.1",
     "lucide-react": "^0.525.0",
     "mathjs": "^15.2.0",

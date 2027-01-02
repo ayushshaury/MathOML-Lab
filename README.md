@@ -41,7 +41,7 @@ flowchart TD
     subgraph Client["Client Tier (User Browser)"]
         UI["React 19 Application (Next.js 16 App Router)"]
         Plotly["Plotly.js 2D/3D WebGL Canvas"]
-        PDF["jsPDF 16-Section Report Generator"]
+        PDF["Typst PDF Report Engine (WebAssembly in a Web Worker)"]
         Worker["Client Fallback Worker (Tesseract.js / PapaParse)"]
     end
 
@@ -72,16 +72,17 @@ flowchart TD
 
 ## 🔄 Automated EDA Pipeline
 
-The Automated EDA Studio ingests tabular CSV data, infers schemas, computes descriptive statistics, renders interactive 2D and 3D visual representations, applies data transformations with history tracking, and exports analysis reports:
+The Automated EDA Studio ingests tabular CSV, TSV, and JSON data, infers schemas, computes descriptive statistics, renders interactive 2D and 3D visual representations, runs statistical tests and predictive models, applies data transformations with history tracking, and exports analysis reports. Every step runs in the browser, so the data never leaves the device:
 
 ```mermaid
 flowchart LR
-    A["CSV Ingestion (Upload / Reference Datasets)"] --> B["Schema & Type Inference (Numeric, Categorical, Datetime)"]
+    A["File Ingestion (CSV, TSV, JSON / Reference Datasets)"] --> B["Schema & Type Inference (Numeric, Categorical, Datetime)"]
     B --> C["Statistical Profiling Engine (Central Tendencies, IQR, Skewness)"]
     C --> D["Automated Insights Engine (Pattern Detection & Data Health)"]
-    D --> E["Plotly Visualization Suite (9 3D WebGL Plots & 20 2D Statistical Charts)"]
-    E --> F["Data Cleaning Studio (Imputation, Outlier Clamping, Scaling, Encoding)"]
-    F --> G["Export Engine (16-Section PDF Report & Cleaned CSV Download)"]
+    D --> E["Plotly Visualization Suite (10 3D WebGL Plots & 38 2D Statistical Charts)"]
+    E --> H["Analysis Suite (Hypothesis Tests, Clustering, Predictive Models, Forecasting)"]
+    H --> F["Data Preparation Studio (Imputation, Outlier Treatment, Scaling, Encoding)"]
+    F --> G["Export Engine (PDF Report, CSV, JSON, Jupyter Notebook, Python Script)"]
     F -.->|"Undo / Redo / Reset"| C
 ```
 
@@ -102,46 +103,46 @@ The MathOML interface merges **Apple hardware design restraint** and **Notion wo
 
 ### 1. Automated Exploratory Data Analysis (EDA) Studio
 
-The Automated EDA Studio provides end-to-end dataset profiling, statistical evaluation, 2D/3D visualizations, data cleaning, and automated reporting.
+The Automated EDA Studio provides end-to-end dataset profiling, statistical evaluation, 2D/3D visualizations, predictive modelling, data preparation, and automated reporting.
 
-#### A. CSV Ingestion & Automated Schema Understanding
-- Supports file uploads up to **50 MB** as well as built-in reference datasets (Titanic, California Housing, Cardiovascular Health).
+#### A. File Ingestion & Automated Schema Understanding
+- Opens CSV, TSV, and JSON files up to **15 MB** or a pasted table, as well as eight reference datasets (Shop sales, Diabetes, Iris, Wine, Titanic, Housing, Cardiovascular, Vector field). Files are read in the browser and never uploaded.
 - Automatic detection of delimiter, character encoding, and header alignment.
 - Automatic column type categorization:
   - **Numerical columns** (integer, float)
   - **Categorical columns** (nominal, ordinal)
   - **Datetime & Boolean columns**
-- Immediate data health check: row count, column count, missing value count, and duplicate row detection.
+- Immediate data health check: a quality score, missing values and what they depend on, duplicate rows, and one-click fixes.
 
 #### B. Statistical Inference & Distribution Profiling
 - **Descriptive Statistics**: Mean, median, mode, sample variance, standard deviation, and standard error.
 - **Distribution Shape**: Interquartile range (IQR), skewness, and excess kurtosis.
-- **Multivariate Correlation**: Pearson product-moment correlation matrix with interactive heatmap visualization.
+- **Multivariate Association**: Pearson and Spearman correlation, correlation ratio, and Cramér's V between any two kinds of column, as a matrix and as a network.
+- **Hypothesis Tests**: The studio picks the test that fits the data, explains why, and reports the effect size.
 
 #### C. Plotly.js 2D & 3D WebGL Visualizations
-- **9 Three-Dimensional WebGL Visualizations**:
-  - 3D Scatter with continuous color mapping
-  - 3D Surface plots of bivariate kernel density estimates
-  - 3D Mesh and Delaunay triangulations
-  - 3D Loss landscape contours
-  - 3D Bubble charts (4 dimensions: X, Y, Z, and marker radius)
-- **20 Two-Dimensional Statistical Plots**:
-  - Univariate histograms with KDE overlay curves
-  - Box plots with jittered data points and outlier fences
-  - Violin plots showing density estimation
-  - Correlation heatmaps with configurable color scales
-  - Cumulative empirical distribution functions (ECDF)
+- **10 Three-Dimensional WebGL Visualizations**: scatter, bubble, line, density, surface, mesh, volume, isosurface, cones, and streamtubes.
+- **38 Two-Dimensional Statistical Plots**, including:
+  - Histograms, density curves, box, violin, raincloud, and ridgeline plots
+  - Scatter plots with trend lines, hexbins, density contours, and pair plots
+  - Heatmaps, treemaps, sunbursts, Sankey and parallel coordinates diagrams
+  - Time series, seasonal cycles, and calendar heatmaps
+- Scatter and bubble charts, in 2D and 3D, can play through a column such as time. Every chart can be pinned to a board and copied as Python code.
 
-#### D. Interactive Data Cleaning Studio
-- **Missing Value Imputation**: Mean, median, mode, constant value, or forward-fill.
-- **Outlier Treatment**: IQR Tukey fences filtering, Z-score truncation, and percentile clipping.
-- **Feature Scaling**: Standard normalization ($z = \frac{x - \mu}{\sigma}$), Min-Max normalization ($[0, 1]$), and Robust scaling.
-- **Categorical Encoding**: One-hot encoding and ordinal label encoding.
-- **Pipeline History**: Full undo, redo, and reset stack with state preservation.
+#### D. Interactive Data Preparation Studio
+- **20 kinds of steps**, each with a live preview: imputation, outlier treatment, scaling and transforms, encoding, formulas, date parts, grouping, filtering, and more.
+- **Pipeline History**: Full undo, redo, and reset stack with state preservation. Every step is exported as pandas code.
 
-#### E. 16-Section Executive PDF Report Generation
-- Client-side report generation via `jsPDF` and `jsPDF-AutoTable`.
-- Formatted tables with dataset health summaries, distribution metrics, outlier logs, and correlation matrices.
+#### E. Patterns, Models & Forecasting
+- **Dimensionality Reduction**: PCA and t-SNE.
+- **Clustering & Anomalies**: K-means, hierarchical (Ward), and DBSCAN clustering, and an isolation forest for unusual rows.
+- **Predictive Models**: Linear or logistic regression, decision tree, random forest, and gradient boosting, compared with a simple baseline through cross-validation.
+- **Time Series**: Trend, seasonality, unusual points, and a Holt–Winters forecast tested on held-out data.
+
+#### F. Designed PDF Report
+- Typeset in the browser with [Typst](https://typst.app/) compiled to WebAssembly. The engine is downloaded once, and the data stays on the device.
+- Tells the story of the dataset in plain language: key findings, relationships, groups, time patterns, predictions, similar rows, the user's own charts, next steps, and a full reference section.
+- Vector charts, embedded fonts, bookmarks, internal links, searchable text, and accessibility tags.
 
 ---
 
@@ -210,19 +211,19 @@ mathlab-project/
 │   ├── src/
 │   │   ├── app/                  # Next.js App Router (pages, layout, fallback API routes)
 │   │   ├── components/
+│   │   │   ├── eda/              # Automated EDA Studio: pages, 48 chart types & code export
+│   │   │   │   └── EdaStudio.tsx             # Studio shell, file opening & exports
 │   │   │   ├── tools/            # Math, ML, and EDA interactive instruments
-│   │   │   │   ├── eda-tool.tsx              # Automated EDA Studio component
-│   │   │   │   ├── PlotlyEDAChart.tsx        # 2D & 3D Plotly WebGL visualization suite
-│   │   │   │   ├── EDACleanerPanel.tsx       # Messy data cleaning & transformation panel
 │   │   │   │   ├── EDAPipelineSimulator.tsx  # 5-stage animated cleaning simulator
 │   │   │   │   └── ...                       # 25+ CAS & Machine Learning tools
 │   │   │   └── ui/               # Accessible UI components & clay/glass primitives
 │   │   └── lib/
-│   │       ├── math/             # CAS solvers, statistics engines & PDF generator
-│   │       │   ├── eda-engine.ts # Client-side statistical calculation & transforms
-│   │       │   └── eda-pdf.ts    # 16-section executive PDF report generator
+│   │       ├── math/             # CAS solvers & statistics engines
+│   │       │   └── eda-*.ts      # Profiling, tests, patterns, models, forecasting & preparation
+│   │       ├── report/           # PDF report: story writer, chart drawing & typesetting workers
 │   │       └── utils.ts          # Styling and general helper utilities
-│   ├── package.json              # Frontend dependencies (React 19, Plotly, jsPDF, KaTeX)
+│   ├── public/report/            # PDF report template (Typst) & fonts
+│   ├── package.json              # Frontend dependencies (React 19, Plotly, Typst, KaTeX)
 │   └── next.config.ts            # Next.js build and Webpack configuration
 │
 ├── package.json                  # Root monorepo workspace scripts
@@ -308,7 +309,7 @@ All root scripts coordinate both directories:
 | **Visualization & Charts** | [Plotly.js](https://plotly.com/javascript/) (WebGL 3D & 2D), [Recharts](https://recharts.org/), Canvas 2D |
 | **Mathematical CAS** | [Math.js](https://mathjs.org/), [Nerdamer](https://nerdamer.com/), [KaTeX](https://katex.org/) |
 | **Data & Statistical Profiling** | [PapaParse](https://www.papaparse.com/), Custom Statistical & Transformation Engines |
-| **Reporting & Export** | [jsPDF](https://github.com/parallax/jsPDF), [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) |
+| **Reporting & Export** | [Typst](https://typst.app/) through [typst.ts](https://github.com/Myriad-Dreamin/typst.ts) (WebAssembly) |
 | **Backend & OCR** | [Express 4](https://expressjs.com/), [Multer](https://github.com/expressjs/multer), [Tesseract.js](https://tesseract.projectnaptha.com/), [CORS](https://github.com/expressjs/cors) |
 | **Deployment Targets** | [Vercel](https://vercel.com) (Frontend), [Render](https://render.com) (Backend Web Service) |
 

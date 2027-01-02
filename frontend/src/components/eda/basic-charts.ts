@@ -5,7 +5,7 @@ import { groupable, labelsOf, numbersOf } from "@/lib/math/eda-frame";
 import { ward } from "@/lib/math/eda-patterns";
 import { density, finite, histogram, normalAt, pearson, quantile, sampleIndex, shapeStats, sorted } from "@/lib/math/eda-stats";
 import { nice } from "./bits";
-import { colorbar, combine, compact, complete, drawn, field, figure, groupsOf, highest, isGrouped, lowest, NONE, nothing, painted, reach, rowText, scaleOf, short, thinned, trendOf, typeOf, type Ask, type Loose, type Spec } from "./chart-kit";
+import { brief, colorbar, combine, compact, complete, drawn, field, figure, groupsOf, highest, isGrouped, lowest, markScale, NONE, nothing, painted, reach, rowText, scaleOf, short, thinned, trendOf, typeOf, type Ask, type Loose, type Spec } from "./chart-kit";
 import { along, cellAxes, fade, onCells, tint } from "./plot";
 
 /** The figure, or null when the type belongs to another file */
@@ -186,12 +186,13 @@ export function buildBasic(ask: Ask): Spec | null {
       const by = !label && cfg.colorCol !== NONE ? cfg.colorCol : names[names.length - 1];
       const v = numbersOf(rows, by);
       const use = label ? at.filter((i) => label.codes[i] >= 0) : at.filter((i) => Number.isFinite(v[i]));
+      const known = sorted(finite(v)); // a few far-off values would leave every other line pale
       const k = label?.levels.length ?? 0;
       const steps = label && k > 1 ? label.levels.flatMap((_, i) => [[i / k, look.of(i)], [(i + 1) / k, look.of(i)]]) : null;
       return figure([{
-        type: "parcoords", line: { color: use.map((i) => (label ? label.codes[i] : v[i])), ...(label ? { cmin: -0.5, cmax: k - 0.5, colorscale: steps ?? [[0, blue], [1, blue]], colorbar: { ...colorbar(look, cfg.colorCol), tickvals: label.levels.map((_, i) => i), ticktext: label.levels.map((s) => short(s)) } } : { colorscale: scaleOf(ask), colorbar: colorbar(look, by) }), showscale: true },
-        dimensions: names.map((n) => { const c = numbersOf(rows, n); return { label: short(n), values: use.map((i) => c[i]) }; }), unselected: { line: { color: look.quiet, opacity: 0.12 } }, labelfont: { size: 11.5, color: ink.strong }, tickfont: { size: 10, color: look.soft }, rangefont: { size: 9.5, color: "rgba(0,0,0,0)" },
-      }], { ...base, showlegend: false, margin: { l: 56, r: 40, t: 44, b: 22 } }, title(`Every row across ${names.length} columns`), { note: `${drawn(use, all)}${all < rows.length ? `, ${(rows.length - all).toLocaleString("en")} with an empty cell left out` : ""}. Drag along an axis to keep only those rows` });
+        type: "parcoords", line: { color: use.map((i) => (label ? label.codes[i] : v[i])), ...(label ? { cmin: -0.5, cmax: k - 0.5, colorscale: steps ?? [[0, blue], [1, blue]], colorbar: { ...colorbar(look, cfg.colorCol), tickvals: label.levels.map((_, i) => i), ticktext: label.levels.map((s) => short(s)) } } : { colorscale: markScale(ask), colorbar: colorbar(look, by), cmin: quantile(known, 0.02), cmax: quantile(known, 0.98) }), showscale: true },
+        dimensions: names.map((n, j) => { const c = numbersOf(rows, n); return { label: brief(names)[j], values: use.map((i) => c[i]) }; }), unselected: { line: { color: look.quiet, opacity: 0.12 } }, labelfont: { size: 11.5, color: ink.strong }, tickfont: { size: 10, color: look.soft }, rangefont: { size: 9.5, color: "rgba(0,0,0,0)" },
+      }], { ...base, showlegend: false, margin: { l: 56, r: 40, t: 44, b: 22 } }, title(`Every row across ${names.length} columns`), { note: `${drawn(use, all)}${all < rows.length ? `, ${(rows.length - all).toLocaleString("en")} with an empty cell left out` : ""}`, hint: "Drag along an axis to keep only those rows" });
     }
 
     case "missing": {
@@ -270,8 +271,8 @@ export function buildBasic(ask: Ask): Spec | null {
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const id = r * n + c ? String(r * n + c + 1) : "";
       const [dx, dy] = [spot(c), spot(n - 1 - r)];
-      layout[`xaxis${id}`] = { domain: dx, anchor: `y${id}`, range: ends[c], nticks: 4, showticklabels: r === n - 1, zeroline: false, ...(r === n - 1 && { title: short(names[c]) }), ...(c > r && { visible: false }) };
-      layout[`yaxis${id}`] = { domain: dy, anchor: `x${id}`, ...(r !== c && { range: ends[r] }), nticks: 4, showticklabels: c === 0 && r > 0, zeroline: false, ...(c === 0 && { title: short(names[r]) }), ...(r === c && { showgrid: false }), ...(c > r && { visible: false }) };
+      layout[`xaxis${id}`] = { domain: dx, anchor: `y${id}`, range: ends[c], nticks: 4, showticklabels: r === n - 1, zeroline: false, ...(r === n - 1 && { title: brief(names)[c] }), ...(c > r && { visible: false }) };
+      layout[`yaxis${id}`] = { domain: dy, anchor: `x${id}`, ...(r !== c && { range: ends[r] }), nticks: 4, showticklabels: c === 0 && r > 0, zeroline: false, ...(c === 0 && { title: brief(names)[r] }), ...(r === c && { showgrid: false }), ...(c > r && { visible: false }) };
       const on = { xaxis: `x${id}`, yaxis: `y${id}` };
       if (r === c) {
         // Its own shape, for each group
@@ -321,7 +322,7 @@ export function buildBasic(ask: Ask): Spec | null {
       type: cfg.chartType, ids: list.map((q) => q.id), labels: list.map((q) => q.label), parents: list.map((q) => q.parent), values: list.map((q) => q.value), branchvalues: "total",
       marker: { colors: list.map((q) => tint(look.of(q.top), ink.paper, Math.max(0.85 - q.deep * 0.24, 0.25))), line: { color: ink.paper, width: 1.6 }, ...(cfg.chartType === "treemap" && { cornerradius: 5, pad: { t: 20, l: 4, r: 4, b: 4 } }) },
       textinfo: "label+percent root", insidetextfont: { size: 11.5 }, ...(cfg.chartType === "treemap" ? { tiling: { pad: 3 }, pathbar: { visible: false } } : { insidetextorientation: "auto" }), hovertemplate: `%{label}<br>%{value:,.5~g} ${v ? what : "rows"}<br>%{percentParent:.1%} of the level above<extra></extra>`,
-    }], { ...base, showlegend: false, margin: { l: 6, r: 6, t: 8, b: 8 } }, name(`${v ? yLabel : "Rows"} by ${names.join(", then ")}`), { note: `${nice(all)} ${what} in all. ${best.label} holds ${((100 * best.value) / all).toFixed(1)}%. Click a part to open it` });
+    }], { ...base, showlegend: false, margin: { l: 6, r: 6, t: 8, b: 8 } }, name(`${v ? yLabel : "Rows"} by ${names.join(", then ")}`), { note: `${nice(all)} ${what} in all. ${best.label} holds ${((100 * best.value) / all).toFixed(1)}%`, hint: "Click a part to open it" });
   }
 }
 

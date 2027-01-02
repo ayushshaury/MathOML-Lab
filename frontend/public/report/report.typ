@@ -31,8 +31,10 @@
   footer: context if here().page() > 1 { set text(size: 7.6pt, fill: soft); grid(columns: (1fr, auto), s.date, [#counter(page).display() of #counter(page).final().first()]) },
 )
 
+/// The last two words stay together, so that no short one is left alone on a line
+#let tied(t) = if type(t) == str and t.len() > 40 { t.replace(regex(" (\S{1,12})$"), m => "\u{a0}" + m.captures.first()) } else { t }
 /// Text with the passages between two marks in bold
-#let rich(t) = for (i, piece) in t.split("\u{1}").enumerate() {
+#let rich(t) = for (i, piece) in tied(t).split("\u{1}").enumerate() {
   if i == 0 { piece } else {
     let parts = piece.split("\u{2}")
     text(weight: 600, fill: ink, parts.first())
@@ -48,31 +50,37 @@
   let tall(w) = measure(block(width: w, body)).height
   let full = tall(size.width)
   let (lo, hi) = (size.width * 0.45, size.width)
-  for _ in range(7) { let mid = (lo + hi) / 2; if tall(mid) > full { lo = mid } else { hi = mid } }
+  // Letters of another script make a line a little taller. Only a whole line more counts.
+  for _ in range(7) { let mid = (lo + hi) / 2; if tall(mid) > full + 6pt { lo = mid } else { hi = mid } }
   block(width: hi, body)
 })
-// Long names may break after an underscore
+// Names such as reading_01 stay whole. Only long ones may break, after an underscore.
 #show "_": [\_#sym.zws]
+#show regex("[\p{L}\p{N}]+(_[\p{L}\p{N}]+)+"): it => if it.text.len() <= 26 { box(it) } else { it }
 // Kruskal–Wallis and 2–5 stay on one line
 #show "–": [–#sym.wj]
+// A name that was cut can end a sentence
+#show "….": "…"
+#show "far-off": box[far-off]
 #show heading.where(level: 1): it => { set par(leading: 0.3em); balanced(serif(32pt, it.body)) }
 #show heading.where(level: 2): it => block(above: 22pt, below: 12pt, sticky: true, text(size: 10.6pt, weight: 600, it.body))
 
-/// A chapter that starts a page, on its own colour, with the one number to remember
+/// The head of a chapter, with the one number to remember
+#let masthead(id, tone, title, words, key) = block(above: 0pt, width: 100%, inset: (top: 8pt, bottom: 20pt), below: 20pt,
+  grid(columns: if key == none { (1fr,) } else { (1fr, 128pt) }, column-gutter: 30pt, align: (start + top, end + top),
+    { block(below: 15pt)[#heading(level: 1, title) #label(id)]; text(size: 10.4pt, fill: body-ink, rich(words)) },
+    ..if key != none { ({
+      let n = key.big.len()
+      let size = if n <= 4 { 58pt } else if n <= 7 { 42pt } else { 30pt }
+      // Letters such as y reach below the line
+      block(above: 0pt, below: if key.big.contains(regex("[gjpqy]")) { size * 0.22 + 7pt } else { 9pt }, serif(size, fill: deep(tone), key.big))
+      text(size: 8.2pt, fill: deep(tone), key.small)
+    },) }))
+/// A chapter that starts a page, on its own colour
 #let opening(id, tone-name, title, words, key: none) = {
   pagebreak(weak: true)
   [#metadata(tone-name) <band>]
-  let tone = tones.at(tone-name)
-  block(above: 0pt, width: 100%, inset: (top: 8pt, bottom: 20pt), below: 20pt,
-    grid(columns: if key == none { (1fr,) } else { (1fr, 128pt) }, column-gutter: 30pt, align: (start + top, end + top),
-      { block(below: 15pt)[#heading(level: 1, title) #label(id)]; text(size: 10.4pt, fill: body-ink, rich(words)) },
-      ..if key != none { ({
-        let n = key.big.len()
-        let size = if n <= 4 { 58pt } else if n <= 7 { 42pt } else { 30pt }
-        // Letters such as y reach below the line
-        block(above: 0pt, below: if key.big.contains(regex("[gjpqy]")) { size * 0.22 + 7pt } else { 9pt }, serif(size, fill: deep(tone), key.big))
-        text(size: 8.2pt, fill: deep(tone), key.small)
-      },) }))
+  masthead(id, tones.at(tone-name), title, words, key)
 }
 /// A chapter that follows on the same page
 #let chapter(id, title, words) = {
@@ -82,7 +90,7 @@
 /// A part with a heading of its own that stays together
 #let section(body) = block(above: 28pt, below: 0pt, breakable: false, width: 100%, body)
 #let card(body, fill: wash, inset: 15pt) = block(fill: fill, radius: 9pt, inset: inset, width: 100%, breakable: false, body)
-#let note(body) = block(above: 11pt, below: 0pt, text(size: 7.9pt, fill: soft, { set par(leading: 0.65em); body }))
+#let note(body) = block(above: 11pt, below: 0pt, text(size: 7.9pt, fill: soft, { set par(leading: 0.65em); tied(body) }))
 #let small-title(body) = block(below: 11pt, sticky: true, text(size: 9.4pt, weight: 600, body))
 #let bar(share, tone: blue, height: 4pt, track: rule) = box(width: 100%, height: height, {
   place(rect(width: 100%, height: height, radius: height / 2, fill: track))
@@ -145,9 +153,11 @@
 #let tidy(head, body, columns, text-columns: (0,)) = {
   set text(size: 8pt, number-width: "tabular")
   set par(leading: 0.5em)
-  table(columns: columns, align: (x, y) => if x in text-columns { start + bottom } else { end + bottom }, stroke: none, inset: (x: 3.5pt, y: 5.5pt),
+  let made = table(columns: columns, align: (x, y) => if x in text-columns { start + bottom } else { end + bottom }, stroke: none, inset: (x: 3.5pt, y: 5.5pt),
     table.header(..head.map(h => table.cell(stroke: (bottom: 0.9pt + ink), text(size: 7.4pt, fill: soft, h)))),
     ..for r in body { r.enumerate().map(((j, c)) => table.cell(breakable: false, stroke: (bottom: 0.5pt + rule), if j == 0 { text(weight: 600, c) } else { c })) })
+  // A table that fits on a page is not split, so that no single row is left behind
+  context { let tall = measure(block(width: 487pt, made)).height; block(above: 0pt, below: 0pt, breakable: tall > 380pt, made) }
 }
 
 /* ================================================================== */
@@ -214,7 +224,7 @@
   for (i, f) in s.findings.enumerate() {
     block(above: 0pt, below: 0pt, breakable: false, width: 100%, inset: (y: 11pt), stroke: (top: 0.5pt + rule), grid(columns: (26pt, 1fr, auto), column-gutter: 8pt,
       serif(25pt, fill: blue, str(i + 1)),
-      { block(below: 6pt, text(size: 11pt, weight: 600, f.title)); text(fill: soft, f.text) },
+      { block(below: 6pt, text(size: 11pt, weight: 600, tied(f.title))); text(fill: soft, tied(f.text)) },
       align(horizon, text(size: 8pt, fill: soft)[page #page-of(f.chapter)])))
   }
 }
@@ -242,22 +252,23 @@
   for p in s.health.parts { meter(p.name, p.note, p.score / 100, tone: if p.score >= 85 { tones.green } else if p.score >= 60 { tones.amber } else { tones.rose }) })
 #if s.health.gaps.len() > 0 [
   == What the gaps depend on
-  #for g in s.health.gaps { block(breakable: false, above: 13pt, below: 0pt, grid(columns: (112pt, 1fr), column-gutter: 18pt, { text(weight: 600, g.column); block(above: 7pt, below: 6pt, bar(g.share, tone: tones.rose)); text(size: 8pt, fill: soft)[#calc.round(g.share * 100, digits: 1)% empty] }, text(size: 9pt, fill: body-ink, g.text))) }
+  #for g in s.health.gaps { block(breakable: false, above: 13pt, below: 0pt, grid(columns: (112pt, 1fr), column-gutter: 18pt, { text(weight: 600, g.column); block(above: 7pt, below: 6pt, bar(g.share, tone: tones.rose)); text(size: 8pt, fill: soft)[#calc.round(g.share * 100, digits: 1)% empty] }, text(size: 9pt, fill: body-ink, tied(g.text)))) }
 ]
 #if s.health.notes.len() > 0 [
   == Worth keeping in mind
-  #for n in s.health.notes { block(breakable: false, above: 11pt, below: 0pt, grid(columns: (150pt, 1fr), column-gutter: 18pt, text(weight: 600, n.title), text(size: 9pt, fill: body-ink, n.text))) }
+  #for n in s.health.notes { block(breakable: false, above: 11pt, below: 0pt, grid(columns: (150pt, 1fr), column-gutter: 18pt, text(weight: 600, n.title), text(size: 9pt, fill: body-ink, tied(n.text)))) }
 ]
 
 // The list of columns stays in one piece where it can
 #if 300 + s.health.gaps.len() * 46 + s.health.notes.len() * 44 + 100 + s.columns.map(c => calc.max(42, 24 + 13 * calc.ceil(c.name.len() / 19))).sum(default: 0) > 716 { pagebreak(weak: true) }
 #chapter("columns", "Every column at a glance", "What each column holds, and what a usual value looks like.")
-#table(columns: (112pt, 1fr, 132pt), column-gutter: 16pt, stroke: none, inset: (x: 0pt, y: 8.5pt), align: horizon,
+#let many = s.columns.len() > 14
+#table(columns: (112pt, 1fr, 132pt), column-gutter: 16pt, stroke: none, inset: (x: 0pt, y: if many { 4.6pt } else { 8.5pt }), align: horizon,
   table.header(..("Column", "In words", "Its values").map(h => table.cell(inset: (x: 0pt, y: 5pt), stroke: (bottom: 0.9pt + ink), text(size: 7.4pt, fill: soft, h)))),
   ..for c in s.columns { (
     table.cell(breakable: false, stroke: (bottom: 0.5pt + rule), { block(below: 5pt, text(weight: 600, c.name)); text(size: 7.9pt, fill: soft)[#c.kind#if c.empty != "" { text(fill: tones.rose)[, #c.empty] }] }),
     table.cell(breakable: false, stroke: (bottom: 0.5pt + rule), text(size: 8.8pt, fill: body-ink, { set par(leading: 0.62em); rich(c.line) })),
-    table.cell(breakable: false, stroke: (bottom: 0.5pt + rule), if c.bars.len() > 0 { small-bars(c.bars) } else if c.labels.len() > 0 {
+    table.cell(breakable: false, stroke: (bottom: 0.5pt + rule), if c.bars.len() > 0 { small-bars(c.bars, h: if many { 20pt } else { 26pt }) } else if c.labels.len() > 0 {
       stack(spacing: 4pt, ..c.labels.slice(0, calc.min(c.labels.len(), 3)).map(l => grid(columns: (52pt, 1fr, 22pt), column-gutter: 5pt, align: horizon, box(height: 7.4pt, clip: true, text(size: 7.3pt, l.name)), bar(l.share, tone: pale(blue, 0.72)), align(end, text(size: 7.3pt, fill: soft)[#calc.round(l.share * 100)%]))))
     }),
   ) })
@@ -269,10 +280,41 @@
 #if s.links != none {
   let k = s.links
   opening("links", "blue", k.title, k.text, key: k.key)
-  // The picture takes what the rest of the page leaves
-  if k.plot != none {
-    block(above: 0pt, below: 0pt, height: 1fr, layout(size => { plot(k.plot, height: calc.max(calc.min(size.height - 82pt, if k.twist == none { 250pt } else { 400pt }), 90pt)); note(k.note) }))
-  }
+  let n = k.names.len()
+  let matrix = section[
+    == Every column against every other
+    #grid(columns: (1fr, 176pt), column-gutter: 28pt,
+      figure(alt: "Strength of the link between every pair of columns. The strongest are listed beside it.", layout(size => {
+        set text(size: if n > 11 { 6.5pt } else { 7.4pt }, fill: soft)
+        set align(start + top)
+        // The names take the room of the longest
+        let long = calc.min(calc.max(..k.names.map(a => measure(a).width)) + 2pt, 84pt)
+        let edge = long + 9pt
+        let cell = calc.min((size.width - edge) / n, 22pt)
+        grid(columns: (edge, ..k.names.map(_ => cell)),
+          ..for (i, a) in k.names.enumerate() {
+            (box(height: cell, width: edge - 7pt, clip: true, align(end + horizon, a)),) + range(n).map(j => {
+              let v = k.cells.at(i).at(j)
+              box(width: cell, height: cell, inset: 0.8pt, rect(width: 100%, height: 100%, radius: 2.4pt, fill: if i == j { rgb("#f0f0f3") } else { color.mix((if v < 0 { tones.rose } else { blue }, calc.abs(v) * 100%), (rgb("#f1f4f9"), (1 - calc.abs(v)) * 100%), space: rgb) },
+                if i != j and cell > 17pt { set align(center + horizon); text(size: 6.6pt, fill: if calc.abs(v) > 0.55 { white } else { soft }, signed(v, digits: 1)) }))
+            })
+          },
+          [], ..k.names.map(a => box(width: cell, inset: (top: 5pt), align(center, rotate(90deg, reflow: true, box(width: long, height: 9pt, clip: true, align(start + horizon, a)))))))
+      })),
+      {
+        block(below: 12pt, text(size: 8.2pt, fill: soft)[The strongest of #k.tested pairs])
+        set text(size: 8.6pt)
+        for t in k.top { block(above: 0pt, below: 9.5pt, { grid(columns: (1fr, auto), column-gutter: 6pt, [#t.a and #t.b], text(weight: 600, signed(t.value))); block(above: 4.5pt, below: 0pt, bar(calc.abs(t.value), height: 2.8pt, tone: if t.value < 0 { tones.rose } else { blue })) }) }
+      })
+    #note[Blue pairs rise together, red pairs move in opposite directions, and a stronger colour means a closer link. Links with a category have no direction.]
+  ]
+  // The picture takes what the rest of the page leaves. Where that is too little, the other pairs move to the next page.
+  if k.plot != none { context {
+    let tall(body) = measure(block(width: 487pt, body)).height
+    let room = 716pt - tall(masthead("links", blue, k.title, k.text, k.key)) - if n > 2 and k.twist == none { tall(matrix) + 28pt } else { 0pt } - 82pt
+    if room < 130pt { plot(k.plot, height: 380pt); note(k.note); if k.twist == none { pagebreak(weak: true) } }
+    else { block(above: 0pt, below: 0pt, height: 1fr, layout(size => { plot(k.plot, height: calc.min(size.height - 82pt, if k.twist == none { 250pt } else { 400pt })); note(k.note) })) }
+  } }
   if k.twist != none {
     let t = k.twist
     pagebreak(weak: true)
@@ -291,32 +333,7 @@
       ..for r in k.cross.rows { (text(weight: 600, r.name), text(fill: soft, r.n)) + r.cells.map(c => table.cell(fill: pale(blue, c.share * 0.5 + 0.03), c.text)) })
     note[Each row adds up to 100%.]
   }) }
-  let n = k.names.len()
-  if n > 2 { section[
-    == Every column against every other
-    #grid(columns: (1fr, 176pt), column-gutter: 28pt,
-      figure(alt: "Strength of the link between every pair of columns. The strongest are listed beside it.", layout(size => {
-        let edge = 70pt
-        let cell = calc.min((size.width - edge) / n, 22pt)
-        set text(size: if n > 11 { 6.5pt } else { 7.4pt }, fill: soft)
-        set align(start + top)
-        grid(columns: (edge, ..k.names.map(_ => cell)),
-          ..for (i, a) in k.names.enumerate() {
-            (box(height: cell, width: edge - 7pt, clip: true, align(end + horizon, a)),) + range(n).map(j => {
-              let v = k.cells.at(i).at(j)
-              box(width: cell, height: cell, inset: 0.8pt, rect(width: 100%, height: 100%, radius: 2.4pt, fill: if i == j { rgb("#f0f0f3") } else { color.mix((if v < 0 { tones.rose } else { blue }, calc.abs(v) * 100%), (rgb("#f1f4f9"), (1 - calc.abs(v)) * 100%), space: rgb) },
-                if i != j and cell > 18pt { set align(center + horizon); text(size: 6.6pt, fill: if calc.abs(v) > 0.55 { white } else { soft }, signed(v, digits: 1)) }))
-            })
-          },
-          [], ..k.names.map(a => box(width: cell, inset: (top: 5pt), align(center, rotate(90deg, reflow: true, box(width: 56pt, height: 9pt, clip: true, align(start + horizon, a)))))))
-      })),
-      {
-        block(below: 12pt, text(size: 8.2pt, fill: soft)[The strongest of #k.tested pairs])
-        set text(size: 8.6pt)
-        for t in k.top { block(above: 0pt, below: 9.5pt, { grid(columns: (1fr, auto), column-gutter: 6pt, [#t.a and #t.b], text(weight: 600, signed(t.value))); block(above: 4.5pt, below: 0pt, bar(calc.abs(t.value), height: 2.8pt, tone: if t.value < 0 { tones.rose } else { blue })) }) }
-      })
-    #note[Blue pairs rise together, red pairs move in opposite directions, and a stronger colour means a closer link. Links with a category have no direction.]
-  ] }
+  if n > 2 { matrix }
 }
 
 #if s.groups != none {
@@ -392,7 +409,7 @@
   let board = {
     small-title[Which model did best]
     for r in m.board { meter(r.name, r.label, r.score, tone: if r.best { tones.violet } else { pale(tones.violet, 0.38) }, height: 5pt, strong: r.best) }
-    note[Measured by #m.measure.]
+    note("Measured by " + m.measure + ".")
   }
   let needs = { small-title[What it leans on]; for (i, r) in m.needs.enumerate() { meter(r.name, r.label, r.share, tone: if i == 0 { tones.violet } else { pale(tones.violet, 0.38) }, height: 5pt, strong: i == 0) }; note(m.needsNote) }
   block(breakable: false, grid(columns: if m.needs.len() > 0 { (1fr, 1fr) } else { (1fr,) }, column-gutter: 34pt, board, ..if m.needs.len() > 0 { (needs,) }))
@@ -405,18 +422,31 @@
   if s.families != none {
     let f = s.families
     opening("families", "rose", f.title, f.text, key: f.key)
-    block(breakable: false, grid(columns: (1.35fr, 1fr), column-gutter: 30pt, plot(f.plot, height: 236pt), { v(17pt); stack(spacing: 19pt, ..f.groups.map(g => block(stroke: (left: 2.6pt + tones.at(g.tone)), inset: (left: 12pt, y: 1pt), { block(below: 7pt, { text(weight: 600, g.name); h(7pt); text(size: 8.2pt, fill: soft, g.size) }); text(size: 9pt, fill: body-ink, g.text) }))) }))
+    block(breakable: false, grid(columns: (1.35fr, 1fr), column-gutter: 30pt, plot(f.plot, height: 236pt), { v(17pt); stack(spacing: 19pt, ..f.groups.map(g => block(stroke: (left: 2.6pt + tones.at(g.tone)), inset: (left: 12pt, y: 1pt), { block(below: 7pt, { text(weight: 600, g.name); h(7pt); text(size: 8.2pt, fill: soft, g.size) }); text(size: 9pt, fill: body-ink, tied(g.text)) }))) }))
   } else { opening("families", "rose", "A few rows stand apart", "No clear groups were found in the numbers, but these rows are unlike the others.") }
   if s.odd.len() > 0 { section[
     == Rows worth a second look
-    #for o in s.odd { block(above: 0pt, below: 0pt, width: 100%, inset: (y: 7.5pt), stroke: (top: 0.5pt + rule), grid(columns: (66pt, 1fr), text(weight: 600, o.row), text(size: 9pt, fill: body-ink, o.text))) }
+    #for o in s.odd { block(above: 0pt, below: 0pt, width: 100%, inset: (y: 7.5pt), stroke: (top: 0.5pt + rule), grid(columns: (66pt, 1fr), text(weight: 600, o.row), text(size: 9pt, fill: body-ink, tied(o.text)))) }
     #note[The most unusual rows, each with the two values that stand out most. SD is the standard deviation. Unusual is not the same as wrong.]
   ] }
 }
 
 #if s.gallery != none {
   opening("charts", "blue", s.gallery.title, s.gallery.text)
-  for (i, c) in s.gallery.items.enumerate() { block(breakable: false, above: if i == 0 { 0pt } else { 30pt }, below: 0pt, width: 100%, { small-title(c.title); figure(alt: c.title, image(c.file, width: 100%)); if c.note != "" { note(c.note) } }) }
+  // An odd one comes first, and every other page holds two
+  let (items, odd) = (s.gallery.items, calc.rem(s.gallery.items.len(), 2))
+  let pages = items.slice(odd).chunks(2)
+  for (i, pair) in (if odd == 1 { (items.slice(0, 1),) + pages } else { pages }).enumerate() {
+    if i > 0 { pagebreak() }
+    block(above: 0pt, below: 0pt, width: 100%, height: 1fr, layout(size => {
+      let set-chart(c, wide) = { small-title(c.title); figure(alt: c.title, image(c.file, width: wide)); if c.note != "" { note(c.note) } }
+      let gaps = 30pt * (pair.len() - 1)
+      let images = pair.map(c => measure(image(c.file, width: size.width)).height).sum()
+      let words = pair.map(c => measure(width: size.width, set-chart(c, size.width)).height).sum() - images
+      let wide = calc.min(1, (size.height - words - gaps) / images) * size.width
+      for (k, c) in pair.enumerate() { block(breakable: false, above: if k == 0 { 0pt } else { 30pt }, below: 0pt, width: 100%, set-chart(c, wide)) }
+    }))
+  }
 }
 
 /* ================================================================== */
@@ -457,7 +487,7 @@
 
 #if s.methods.len() > 0 {
   chapter("methods", "How it was worked out", "The methods behind each chapter, so that someone else can repeat them.")
-  for m in s.methods { block(breakable: false, above: 0pt, below: 0pt, width: 100%, inset: (y: 9pt), stroke: (top: 0.5pt + rule), grid(columns: (112pt, 1fr), column-gutter: 16pt, text(weight: 600, m.name), text(size: 9pt, fill: body-ink, m.text))) }
+  for m in s.methods { block(breakable: false, above: 0pt, below: 0pt, width: 100%, inset: (y: 9pt), stroke: (top: 0.5pt + rule), grid(columns: (112pt, 1fr), column-gutter: 16pt, text(weight: 600, m.name), text(size: 9pt, fill: body-ink, tied(m.text)))) }
 }
 #if s.terms.len() > 0 { section[
   == Words used in this report
