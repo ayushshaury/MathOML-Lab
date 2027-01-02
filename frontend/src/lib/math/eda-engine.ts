@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 import { SAMPLE_DATASETS } from "./eda";
+import { paired, pearson as correlate, ranksOf, sampleIndex } from "./eda-stats";
 
 export const EDA_LIMITS = {
   MAX_FILE_BYTES: 15 * 1024 * 1024, // 15 MB
@@ -148,6 +149,12 @@ export function roundNum(val: number, decimals = 4): number {
   if (!Number.isFinite(val)) return 0;
   const factor = Math.pow(10, decimals);
   return Math.round(val * factor) / factor;
+}
+
+/** Four decimals, or as many as it takes to keep six digits of a small number */
+export function tidyNum(val: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.abs(val) >= 1 ? roundNum(val, 4) : Number(val.toPrecision(6));
 }
 
 export function formatBytes(bytes: number): string {
@@ -484,18 +491,18 @@ export function computeNumericalStats(values: PrimitiveCell[]): NumericalStats |
   }
 
   return {
-    mean: roundNum(mean, 4),
-    median: roundNum(median, 4),
-    mode: modeVal !== null ? roundNum(modeVal, 4) : null,
-    variance: roundNum(variance, 4),
-    stdDev: roundNum(stdDev, 4),
-    min: roundNum(min, 4),
-    max: roundNum(max, 4),
-    q1: roundNum(q1, 4),
-    q3: roundNum(q3, 4),
-    iqr: roundNum(iqr, 4),
-    lowerFence: roundNum(lowerFence, 4),
-    upperFence: roundNum(upperFence, 4),
+    mean: tidyNum(mean),
+    median: tidyNum(median),
+    mode: modeVal !== null ? tidyNum(modeVal) : null,
+    variance: tidyNum(variance),
+    stdDev: tidyNum(stdDev),
+    min: tidyNum(min),
+    max: tidyNum(max),
+    q1: tidyNum(q1),
+    q3: tidyNum(q3),
+    iqr: tidyNum(iqr),
+    lowerFence: tidyNum(lowerFence),
+    upperFence: tidyNum(upperFence),
     iqrOutlierCount,
     zScoreOutlierCount,
     skewness: roundNum(skewness, 3),
@@ -582,45 +589,31 @@ export function computePairMetrics(
 // Profiling & Insights
 // ============================================================================
 
+const TOPICS: [topic: string, words: string][] = [
+  ["passenger records", "titanic passenger fare survived pclass embarked cabin ticket sibsp parch boarding"],
+  ["housing data", "house housing sqft bedroom bedrooms bathroom bathrooms lot neighborhood neighbourhood mortgage rent estate garage"],
+  ["health records", "cholesterol bp blood pressure heart patient glucose bmi diagnosis disease symptom medical clinical insulin diabetes cardiovascular"],
+  ["sales data", "sales revenue profit order orders customer customers product discount quantity retail invoice store shop price promotion visitors"],
+  ["a flow field", "vortex velocity potential flux flow vector field vx vy vz"],
+  ["measurements of plants or wines", "iris sepal petal species wine alcohol malic ash proline phenols flavanoids"],
+  ["sensor readings", "sensor temperature humidity pressure voltage current vibration"],
+  ["market prices", "stock open close volume high low ticker market return forex"],
+  ["staff records", "salary employee department attrition experience tenure performance hire"],
+];
+
+/** What the table seems to be about. At least two words have to point the same way, as a lone "price" or "age" could belong to anything. */
 function inferDatasetDomain(name: string, columns: ColumnProfile[]): { domain: string; explanation: string } {
-  const joinedNames = `${name} ${columns.map((c) => c.name).join(" ")}`.toLowerCase();
-  const numCount = columns.filter((c) => c.type === "numerical").length;
-  const catCount = columns.filter((c) => c.type === "categorical" || c.type === "boolean").length;
-  const dateCount = columns.filter((c) => c.type === "datetime").length;
-
-  let domain = "Tabular Dataset";
-  if (/titanic|passenger|fare|survived|pclass|age|sex|embarked/.test(joinedNames)) {
-    domain = "Demographic & Passenger Data";
-  } else if (/price|housing|sqft|bedroom|lot|neighborhood|mortgage|rent|estate/.test(joinedNames)) {
-    domain = "Real Estate & Housing Data";
-  } else if (/cholesterol|bp|heart|patient|glucose|bmi|diagnosis|disease|symptom|medical|clinical/.test(joinedNames)) {
-    domain = "Clinical & Health Records";
-  } else if (/sales|revenue|profit|order|customer|product|discount|quantity|retail|invoice/.test(joinedNames)) {
-    domain = "Sales & Retail Transactions";
-  } else if (/vortex|u_vel|v_vel|w_vel|potential|flux|velocity/.test(joinedNames) && numCount >= 4) {
-    domain = "3D Physics & Vector Field";
-  } else if (/iris|sepal|petal|species|wine|alcohol|ph|density|sensor|x|y|z/.test(joinedNames) && numCount >= 3) {
-    domain = "Scientific Measurements";
-  } else if (/stock|open|close|volume|high|low|ticker|market|return|forex/.test(joinedNames)) {
-    domain = "Financial Time Series";
-  } else if (/salary|employee|department|attrition|experience|hr|tenure|performance/.test(joinedNames)) {
-    domain = "Workforce & HR Records";
-  } else if (dateCount > 0 && numCount > 0) {
-    domain = "Time-Series Dataset";
-  } else if (numCount > catCount * 2 && numCount >= 3) {
-    domain = "Numerical Dataset";
-  } else if (catCount > numCount) {
-    domain = "Categorical Dataset";
-  }
-
-  const explanation = `${domain} with ${numCount} numeric, ${catCount} categorical, and ${dateCount} date ${
-    numCount + catCount + dateCount === 1 ? "column" : "columns"
-  }.`;
-
-  return { domain, explanation };
+  const words = new Set(`${name} ${columns.map((c) => c.name).join(" ")}`.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/));
+  const count = (...types: ColumnSemanticType[]) => columns.filter((c) => types.includes(c.type)).length;
+  const [numbers, labels, dates] = [count("numerical"), count("categorical", "boolean"), count("datetime")];
+  const [best] = TOPICS.map(([topic, list]) => ({ topic, hits: list.split(" ").filter((w) => words.has(w)).length })).sort((a, b) => b.hits - a.hits);
+  const domain = best.hits >= 2 ? `This looks like ${best.topic}` : dates && numbers ? "Numbers over time" : numbers > labels ? "Mostly numbers" : "Mostly categories";
+  const parts = [numbers && plural(numbers, "number column"), labels && plural(labels, "category column"), dates && plural(dates, "date column")].filter((p): p is string => Boolean(p));
+  return { domain, explanation: `It has ${listed(parts)}.` };
 }
 
-export function profileDataset(name: string, headers: string[], rows: DataRow[]): DatasetProfile {
+/** `types` holds the columns whose type was chosen by hand instead of read from the values */
+export function profileDataset(name: string, headers: string[], rows: DataRow[], types: Record<string, ColumnSemanticType> = {}): DatasetProfile {
   const rowCount = rows.length;
   const columnCount = headers.length;
   let totalMemoryBytes = headers.reduce((acc, h) => acc + h.length * 2 + 16, 0);
@@ -695,6 +688,11 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[])
       }
     }
 
+    if (types[colName] && types[colName] !== type) {
+      type = types[colName];
+      rawTypeInfo = type === "numerical" ? "float64" : type === "boolean" ? "bool" : type === "datetime" ? "datetime64" : "category";
+    }
+
     const uniqueCount = uniqueSet.size;
     const uniquePct = rowCount > 0 ? roundNum((uniqueCount / rowCount) * 100, 2) : 0;
     const missingPct = rowCount > 0 ? roundNum((missingCount / rowCount) * 100, 2) : 0;
@@ -759,18 +757,27 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[])
   const spearmanMatrix: number[][] = corrCols.map(() => new Array(corrCols.length).fill(1));
   const pairs: CorrelationPair[] = [];
 
+  const columnsOf = corrCols.map((name) => Float64Array.from(rows, (r) => (typeof r[name] === "number" ? (r[name] as number) : parseNumericToken(r[name]) ?? NaN)));
+  const ranked = columnsOf.map((v) => (v.every(Number.isFinite) ? ranksOf(v).ranks : null));
+  const few = sampleIndex(rowCount, 10_000);
   for (let i = 0; i < corrCols.length; i++) {
-    const colA = corrCols[i];
-    const arrA = rows.map((r) => r[colA]);
     for (let j = i + 1; j < corrCols.length; j++) {
-      const colB = corrCols[j];
-      const arrB = rows.map((r) => r[colB]);
-      const { pearson, spearman, n } = computePairMetrics(arrA, arrB);
-      pearsonMatrix[i][j] = pearson;
-      pearsonMatrix[j][i] = pearson;
-      spearmanMatrix[i][j] = spearman;
-      spearmanMatrix[j][i] = spearman;
-      pairs.push({ colA, colB, pearson, spearman, n });
+      const [x, y] = paired(columnsOf[i], columnsOf[j]);
+      const n = x.length;
+      const pearson = n < 2 ? 0 : roundNum(correlate(x, y), 4);
+      let spearman = 0;
+      if (n >= 2) {
+        // Full columns are ranked only once. With gaps, each pair needs ranks of its own, so a long table is sampled
+        if (ranked[i] && ranked[j]) spearman = correlate(ranked[i]!, ranked[j]!);
+        else {
+          const [p, q] = n > few.length ? paired(few.map((k) => columnsOf[i][k]), few.map((k) => columnsOf[j][k])) : [x, y];
+          spearman = correlate(ranksOf(p).ranks, ranksOf(q).ranks);
+        }
+      }
+      spearman = roundNum(spearman, 4);
+      pearsonMatrix[i][j] = pearsonMatrix[j][i] = pearson;
+      spearmanMatrix[i][j] = spearmanMatrix[j][i] = spearman;
+      pairs.push({ colA: corrCols[i], colB: corrCols[j], pearson, spearman, n });
     }
   }
   pairs.sort((a, b) => Math.abs(b.pearson) - Math.abs(a.pearson));
@@ -826,6 +833,15 @@ export function profileDataset(name: string, headers: string[], rows: DataRow[])
   };
 }
 
+/** A number short enough to read in a sentence */
+const brief = (v: number): string => (Math.abs(v) < 1e-12 ? 0 : Math.abs(v) >= 1000 ? Math.round(v) : Number(v.toPrecision(4))).toLocaleString("en", { maximumFractionDigits: 6 }).replace("-", "−");
+const plural = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
+const listed = (names: string[], most = 3): string => {
+  const shown = names.slice(0, most);
+  const rest = names.length - shown.length;
+  return rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0] ?? "";
+};
+
 export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[] {
   const insights: DataInsight[] = [];
 
@@ -835,7 +851,7 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
     severity: "info",
     title: profile.inferredDomain,
     explanation: profile.domainExplanation,
-    evidence: `${profile.rowCount.toLocaleString()} rows × ${profile.columnCount} columns`,
+    evidence: `${plural(profile.rowCount, "row")}, ${plural(profile.columnCount, "column")}`,
   });
 
   const validNumericCols = profile.columns.filter((c) => c.type === "numerical" && c.numStats && !c.isPotentialId);
@@ -847,9 +863,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: "highest_lowest_averages",
       category: "comparison",
       severity: "info",
-      title: `Highest vs. Lowest Mean: "${highest.name}" & "${lowest.name}"`,
-      explanation: `Numeric features have different scales. Standardize or normalize values before clustering or gradient-based models.`,
-      evidence: `${highest.name} mean = ${highest.numStats!.mean} (SD = ${highest.numStats!.stdDev}) vs. ${lowest.name} mean = ${lowest.numStats!.mean} (SD = ${lowest.numStats!.stdDev})`,
+      title: `Columns differ in scale, from ${lowest.name} to ${highest.name}`,
+      explanation: "Bring them to one scale before methods that measure distance, such as clustering or nearest neighbours.",
+      evidence: `${highest.name}: mean ${brief(highest.numStats!.mean)}, standard deviation ${brief(highest.numStats!.stdDev)}. ${lowest.name}: mean ${brief(lowest.numStats!.mean)}, standard deviation ${brief(lowest.numStats!.stdDev)}`,
       columns: [highest.name, lowest.name],
     });
   }
@@ -857,15 +873,15 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
   const pairs = profile.correlations.strongestPairs;
   if (pairs.length > 0) {
     const top = pairs[0];
+    const numbers = `Pearson r ${brief(top.pearson)}, Spearman ρ ${brief(top.spearman)}, ${plural(top.n, "row")}`;
     if (Math.abs(top.pearson) >= 0.7 || Math.abs(top.spearman) >= 0.7) {
-      const dir = top.pearson >= 0 ? "positive" : "negative";
       insights.push({
         id: `corr_strong_${top.colA}_${top.colB}`,
         category: "correlation",
         severity: "positive",
-        title: `Strong ${dir} correlation: "${top.colA}" & "${top.colB}"`,
-        explanation: `These columns change together closely, indicating collinearity or strong shared variation.`,
-        evidence: `Pearson r = ${top.pearson}, Spearman rho = ${top.spearman} (n = ${top.n} pairs)`,
+        title: `${top.colA} and ${top.colB} move ${top.pearson >= 0 ? "together" : "in opposite directions"}`,
+        explanation: "The link is strong. A linear model that uses both can't tell their effects apart.",
+        evidence: numbers,
         columns: [top.colA, top.colB],
       });
     } else if (Math.abs(top.pearson) >= 0.4) {
@@ -873,9 +889,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
         id: `corr_mod_${top.colA}_${top.colB}`,
         category: "correlation",
         severity: "info",
-        title: `Moderate linear trend: "${top.colA}" & "${top.colB}"`,
-        explanation: `Moderate association between columns. Inspect scatter plots for non-linear patterns or subgroups.`,
-        evidence: `Pearson r = ${top.pearson}, Spearman rho = ${top.spearman} (n = ${top.n})`,
+        title: `${top.colA} and ${top.colB} are moderately linked`,
+        explanation: "This is the strongest link between two numbers. Look at the scatter for a bend or for separate groups.",
+        evidence: numbers,
         columns: [top.colA, top.colB],
       });
     }
@@ -885,9 +901,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
         id: `corr_weak_${weakest.colA}_${weakest.colB}`,
         category: "correlation",
         severity: "info",
-        title: `Weak correlation: "${weakest.colA}" & "${weakest.colB}"`,
-        explanation: `Minimal linear relationship observed between these columns.`,
-        evidence: `Pearson r = ${weakest.pearson}, Spearman rho = ${weakest.spearman}`,
+        title: `${weakest.colA} and ${weakest.colB} show no straight-line link`,
+        explanation: "A bent link is still possible. The distance measure on the Relationships page would show it.",
+        evidence: `Pearson r ${brief(weakest.pearson)}, Spearman ρ ${brief(weakest.spearman)}`,
         columns: [weakest.colA, weakest.colB],
       });
     }
@@ -900,9 +916,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: "missing_data_pattern",
       category: "missing",
       severity: worst.missingPct > 25 ? "critical" : "warning",
-      title: `Missing data in ${colsWithMissing.length} column(s)`,
-      explanation: `${(100 - profile.totalMissingPct).toFixed(2)}% of cells contain values. Impute missing entries or remove incomplete rows in Clean Data.`,
-      evidence: `Highest missing: "${worst.name}" (${worst.missingCount} nulls, ${worst.missingPct}%) • Total missing cells: ${profile.totalMissingCells}`,
+      title: `${plural(profile.totalMissingCells, "empty cell")} in ${listed(colsWithMissing.map((c) => c.name))}`,
+      explanation: "Most methods skip a row with an empty cell. Fill the gaps in Prepare, or check first what they depend on.",
+      evidence: `Most in ${worst.name}: ${worst.missingCount.toLocaleString("en")} of ${profile.rowCount.toLocaleString("en")} rows (${worst.missingPct}%)`,
       columns: colsWithMissing.slice(0, 4).map((c) => c.name),
     });
   } else {
@@ -910,9 +926,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: "no_missing_data",
       category: "missing",
       severity: "positive",
-      title: "No Missing Values",
-      explanation: "All rows and columns contain complete, non-null values.",
-      evidence: `0 missing cells out of ${(profile.rowCount * profile.columnCount).toLocaleString()} total fields`,
+      title: "No cell is empty",
+      explanation: "Every method can use every row.",
+      evidence: `${(profile.rowCount * profile.columnCount).toLocaleString("en")} cells checked`,
     });
   }
 
@@ -926,9 +942,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: `outliers_${topOut.name}`,
       category: "outliers",
       severity: "warning",
-      title: `Outliers detected in ${outlierCols.length} numerical column(s)`,
-      explanation: `Values fall outside the 1.5×IQR bounds. Review in Box Plot or trim outliers in Clean Data.`,
-      evidence: `"${topOut.name}": ${s.iqrOutlierCount} IQR outliers (fences [${s.lowerFence}, ${s.upperFence}]), ${s.zScoreOutlierCount} |Z|>3 points, max = ${s.max}`,
+      title: `${plural(outlierCols.length, "number column has", "number columns have")} outliers`,
+      explanation: "They lie more than 1.5 times the middle half's width outside it. Look at them before you cap or remove them in Prepare.",
+      evidence: `Most in ${topOut.name}: ${s.iqrOutlierCount.toLocaleString("en")} outside ${brief(s.lowerFence)} to ${brief(s.upperFence)}, largest value ${brief(s.max)}`,
       columns: outlierCols.slice(0, 3).map((c) => c.name),
     });
   }
@@ -939,16 +955,13 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
   if (skewedCols.length > 0) {
     const topSkew = skewedCols[0];
     const s = topSkew.numStats!;
-    const dir = s.skewness > 0 ? "right-skewed" : "left-skewed";
     insights.push({
       id: `skew_${topSkew.name}`,
       category: "distribution",
       severity: "warning",
-      title: `Skewed distribution: "${topSkew.name}" (${dir})`,
-      explanation: `Mean (${s.mean}) diverges from median (${s.median}). ${
-        s.min >= 0 ? "A log(1+x) transform can reduce skewness." : "Robust median/IQR scaling is recommended."
-      }`,
-      evidence: `Skewness = ${s.skewness}, Excess Kurtosis = ${s.kurtosis}`,
+      title: `${topSkew.name} has a long tail towards ${s.skewness > 0 ? "high" : "low"} values`,
+      explanation: `Its mean is ${brief(s.mean)} but its median is ${brief(s.median)}. ${s.min >= 0 ? "A log or power transform evens it out." : "The median and the middle half describe it better than the mean."}`,
+      evidence: `Skewness ${brief(s.skewness)}, excess kurtosis ${brief(s.kurtosis)}`,
       columns: skewedCols.slice(0, 3).map((c) => c.name),
     });
   }
@@ -961,9 +974,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
         id: `imbalance_${cc.name}`,
         category: "imbalance",
         severity: "warning",
-        title: `Imbalanced categories in "${cc.name}"`,
-        explanation: `"${cc.catStats!.topValue}" accounts for ${topPct}% of observations in this column.`,
-        evidence: `"${cc.catStats!.topValue}" = ${cc.catStats!.topCount}/${cc.count} (${topPct}%) across ${cc.uniqueCount} labels`,
+        title: `${cc.name} is mostly ${cc.catStats!.topValue}`,
+        explanation: "When you predict this column, a model can look good by always giving that answer. Judge it by AUC or recall, not by accuracy.",
+        evidence: `${cc.catStats!.topCount.toLocaleString("en")} of ${cc.count.toLocaleString("en")} rows (${topPct}%), ${plural(cc.uniqueCount, "different value")}`,
         columns: [cc.name],
       });
       break;
@@ -975,9 +988,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: "duplicate_records",
       category: "quality",
       severity: "warning",
-      title: `${profile.duplicateRowCount} duplicate rows found`,
-      explanation: "Repeated rows can skew averages and model evaluation.",
-      evidence: `${profile.duplicateRowCount} duplicates (${profile.duplicateRowPct}% of rows)`,
+      title: plural(profile.duplicateRowCount, "row is an exact copy of another", "rows are exact copies of others"),
+      explanation: "Copies count twice in every average, and can land in both the training and the test rows of a model.",
+      evidence: `${profile.duplicateRowPct}% of all rows`,
     });
   }
   if (profile.constantColumns.length > 0) {
@@ -985,9 +998,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: "constant_columns",
       category: "quality",
       severity: "critical",
-      title: `Constant column(s): ${profile.constantColumns.join(", ")}`,
-      explanation: "Contains only a single unique value and adds no information.",
-      evidence: `Only 1 unique value in: ${profile.constantColumns.join(", ")}`,
+      title: `${listed(profile.constantColumns)} ${profile.constantColumns.length === 1 ? "has" : "have"} one value throughout`,
+      explanation: "A column that never changes says nothing about the rows. Drop it in Prepare.",
+      evidence: plural(profile.constantColumns.length, "column"),
       columns: profile.constantColumns,
     });
   }
@@ -996,9 +1009,9 @@ export function generateAutomatedInsights(profile: DatasetProfile): DataInsight[
       id: "potential_id_cols",
       category: "quality",
       severity: "info",
-      title: `Identifier column(s): ${profile.potentialIdColumns.join(", ")}`,
-      explanation: "Every value is unique; treat as a row ID rather than a predictive feature.",
-      evidence: `100% uniqueness in ${profile.potentialIdColumns.join(", ")}`,
+      title: `${listed(profile.potentialIdColumns)} ${profile.potentialIdColumns.length === 1 ? "looks like an identifier" : "look like identifiers"}`,
+      explanation: "Every value occurs once, so it names the rows instead of describing them. Analyses leave it out.",
+      evidence: plural(profile.potentialIdColumns.length, "column"),
       columns: profile.potentialIdColumns,
     });
   }
@@ -1393,7 +1406,7 @@ export function applyTransformation(
       return {
         headers: nextHeaders,
         rows: nextRows,
-        description: `Removed column(s): ${action.columns.join(", ")}`,
+        description: `Dropped ${listed(action.columns.map((c) => `"${c}"`), 4)}`,
       };
     }
 
@@ -1401,7 +1414,7 @@ export function applyTransformation(
       const trimmedNew = action.newName.trim();
       if (!trimmedNew) throw new Error("New column name cannot be empty.");
       if (trimmedNew !== action.oldName && headers.includes(trimmedNew)) {
-        throw new Error(`Column "${trimmedNew}" already exists.`);
+        throw new Error(`There is already a column called ${trimmedNew}.`);
       }
       const nextHeaders = headers.map((h) => (h === action.oldName ? trimmedNew : h));
       const nextRows = rows.map((r) => {
@@ -1414,7 +1427,7 @@ export function applyTransformation(
       return {
         headers: nextHeaders,
         rows: nextRows,
-        description: `Renamed "${action.oldName}" -> "${trimmedNew}"`,
+        description: `Renamed "${action.oldName}" to "${trimmedNew}"`,
       };
     }
 
@@ -1447,11 +1460,11 @@ export function applyTransformation(
         if (operator === "contains") return cellStr.includes(strTarget);
         return true;
       });
-      if (rows.length === 0) throw new Error("Filter matched 0 rows. Cancelled to preserve dataset.");
+      if (rows.length === 0) throw new Error("No row matches, so the table stays as it is.");
       return {
         headers,
         rows,
-        description: `Filtered "${column}" (${operator} ${value ?? ""}): ${rows.length}/${before} rows kept`,
+        description: `Kept ${rows.length.toLocaleString("en")} of ${before.toLocaleString("en")} rows where "${column}" ${{ eq: "is", neq: "is not", gt: ">", gte: "≥", lt: "<", lte: "≤", contains: "contains", is_null: "is empty", not_null: "is not empty" }[operator]}${operator === "is_null" || operator === "not_null" ? "" : ` ${value ?? ""}`}`,
       };
     }
 
@@ -1469,7 +1482,7 @@ export function applyTransformation(
       return {
         headers,
         rows,
-        description: `Sorted by "${action.column}" (${action.direction.toUpperCase()})`,
+        description: `Sorted by "${action.column}", ${action.direction === "asc" ? "smallest" : "largest"} first`,
       };
     }
 
@@ -1486,7 +1499,7 @@ export function applyTransformation(
       return {
         headers,
         rows: uniqueRows,
-        description: `Deduplicated dataset: removed ${rows.length - uniqueRows.length} row(s)`,
+        description: `Removed ${plural(rows.length - uniqueRows.length, "repeated row")}`,
       };
     }
 
@@ -1495,11 +1508,11 @@ export function applyTransformation(
       if (action.strategy === "drop_rows") {
         const before = rows.length;
         const kept = rows.filter((r) => targets.every((col) => r[col] !== null && r[col] !== undefined));
-        if (kept.length === 0) throw new Error("Dropping missing rows leaves 0 rows.");
+        if (kept.length === 0) throw new Error("Every row has an empty cell, so none would be left.");
         return {
           headers,
           rows: kept,
-          description: `Dropped ${before - kept.length} row(s) with nulls in ${action.column === "__ALL__" ? "any column" : `"${action.column}"`}`,
+          description: `Removed ${plural(before - kept.length, "row")} with ${action.column === "__ALL__" ? "an empty cell" : `no "${action.column}"`}`,
         };
       }
 
@@ -1517,7 +1530,7 @@ export function applyTransformation(
           fillVal = parsed !== null ? parsed : rawCustom;
         } else if (action.strategy === "mean" || action.strategy === "median") {
           if (nums.length === 0) {
-            if (action.column !== "__ALL__") throw new Error(`"${col}" must be numerical for mean/median imputation.`);
+            if (action.column !== "__ALL__") throw new Error(`${col} has no numbers to take the ${action.strategy} of.`);
             continue;
           }
           const st = computeNumericalStats(colVals)!;
@@ -1543,14 +1556,14 @@ export function applyTransformation(
       return {
         headers,
         rows,
-        description: `Imputed ${filled} missing cell(s) via ${action.strategy} (${action.column === "__ALL__" ? "all columns" : `"${action.column}"`})`,
+        description: `Filled ${plural(filled, "gap")} ${action.column === "__ALL__" ? "in all columns" : `in "${action.column}"`} with ${action.strategy === "custom" ? `“${action.customValue ?? ""}”` : action.strategy === "mode" ? "the most common value" : `the ${action.strategy}`}`,
       };
     }
 
     case "outliers": {
       const col = action.column;
       const stats = computeNumericalStats(rows.map((r) => r[col]));
-      if (!stats) throw new Error(`"${col}" is not a numerical column.`);
+      if (!stats) throw new Error(`${col} is not a number column.`);
 
       const lower =
         action.method === "iqr"
@@ -1578,23 +1591,23 @@ export function applyTransformation(
         return {
           headers,
           rows,
-          description: `Winsorized ${count} outlier(s) in "${col}" (${action.method.toUpperCase()} [${lower}, ${upper}])`,
+          description: `Capped ${plural(count, "outlier")} in "${col}" at ${brief(lower)} and ${brief(upper)}`,
         };
       }
       const before = rows.length;
       const kept = rows.filter((r) => typeof r[col] !== "number" || ((r[col] as number) >= lower && (r[col] as number) <= upper));
-      if (kept.length === 0) throw new Error("Outlier filter would leave 0 rows.");
+      if (kept.length === 0) throw new Error("No row would be left.");
       return {
         headers,
         rows: kept,
-        description: `Removed ${before - kept.length} outlier row(s) in "${col}" (${action.method.toUpperCase()} [${lower}, ${upper}])`,
+        description: `Removed ${plural(before - kept.length, "row")} where "${col}" is outside ${brief(lower)} to ${brief(upper)}`,
       };
     }
 
     case "standardize": {
       const col = action.column;
       const stats = computeNumericalStats(rows.map((r) => r[col]));
-      if (!stats || stats.stdDev === 0) throw new Error(`Cannot standardize "${col}" (zero standard deviation).`);
+      if (!stats || stats.stdDev === 0) throw new Error(`${col} has one value throughout, so it can't be standardised.`);
       for (const r of rows) {
         if (typeof r[col] === "number") {
           r[col] = roundNum(((r[col] as number) - stats.mean) / stats.stdDev, 4);
@@ -1603,14 +1616,14 @@ export function applyTransformation(
       return {
         headers,
         rows,
-        description: `Standardized "${col}" (Z-score: mean=0, std=1)`,
+        description: `Standardised "${col}": mean 0, standard deviation 1`,
       };
     }
 
     case "normalize_minmax": {
       const col = action.column;
       const stats = computeNumericalStats(rows.map((r) => r[col]));
-      if (!stats || stats.max === stats.min) throw new Error(`Cannot Min-Max normalize "${col}" (zero range).`);
+      if (!stats || stats.max === stats.min) throw new Error(`${col} has one value throughout, so it can't be scaled.`);
       const range = stats.max - stats.min;
       for (const r of rows) {
         if (typeof r[col] === "number") {
@@ -1620,17 +1633,17 @@ export function applyTransformation(
       return {
         headers,
         rows,
-        description: `Min-Max scaled "${col}" to [0, 1]`,
+        description: `Scaled "${col}" to between 0 and 1`,
       };
     }
 
     case "log_transform": {
       const col = action.column;
       const nums = rows.map((r) => r[col]).filter((v): v is number => typeof v === "number");
-      if (nums.length === 0) throw new Error(`"${col}" has no numeric data.`);
+      if (nums.length === 0) throw new Error(`${col} has no numbers.`);
       const minVal = Math.min(...nums);
       if (minVal < 0) {
-        throw new Error(`Log(1+x) transform requires non-negative values (min in "${col}" is ${minVal}).`);
+        throw new Error(`${col} goes down to ${brief(minVal)}, and a log needs values from 0 up. Use a power transform instead.`);
       }
       for (const r of rows) {
         if (typeof r[col] === "number") {
@@ -1640,7 +1653,7 @@ export function applyTransformation(
       return {
         headers,
         rows,
-        description: `Applied Log(1+x) transform to "${col}"`,
+        description: `Took the log of 1 + "${col}"`,
       };
     }
   }

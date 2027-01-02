@@ -59,8 +59,8 @@ export const TOOLS: Tool[] = [
     id: "eda-studio",
     name: "EDA Studio",
     category: "data-ml",
-    description: "Upload CSV datasets, inspect statistics, explore 2D/3D plots, clean data, and export reports.",
-    keywords: ["eda", "exploratory data analysis", "csv", "3d", "plotly", "box plot", "kde", "violin", "outliers", "missing values", "correlation", "pdf"],
+    description: "Profile a table, test hypotheses, find clusters, explain models, forecast, prepare data and export reports.",
+    keywords: ["eda", "exploratory data analysis", "csv", "3d", "plotly", "box plot", "kde", "violin", "outliers", "missing values", "correlation", "pdf", "crossfilter", "hypothesis test", "anova", "pca", "t-sne", "clustering", "dbscan", "anomaly", "random forest", "gradient boosting", "shapley", "feature importance", "forecast", "time series", "pandas", "jupyter"],
     icon: "BarChart3",
   },
   {

@@ -91,5 +91,7 @@ const INKS = {
 };
 
 export type Ink = (typeof INKS)[Theme];
+/** for pictures that go on white paper, whatever the theme */
+export const PRINT_INK: Ink = INKS.light;
 
 export const useInk = (): Ink => INKS[useTheme()];

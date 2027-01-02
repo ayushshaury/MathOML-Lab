@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- The brand tile of the site (LogoMark in src/app/page.tsx): tile 1.2, corner 0.4, mark 0.7 -->
+  <defs>
+    <linearGradient id="tile" x1="25" y1="10" x2="95" y2="110" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#323236"/><stop offset="1" stop-color="#161618"/></linearGradient>
+    <linearGradient id="light" x1="60" y1="0" x2="60" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".2"/><stop offset=".1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="shade" x1="60" y1="0" x2="60" y2="120" gradientUnits="userSpaceOnUse"><stop offset=".72" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity=".34"/></linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="40" fill="url(#tile)"/>
+  <rect width="120" height="120" rx="40" fill="url(#light)"/>
+  <rect width="120" height="120" rx="40" fill="url(#shade)"/>
+  <g transform="translate(25 25) scale(1.09375)">
+    <path d="M45 16H19C18 16 17.5 17.1 18.2 17.9L32 32L18.2 46.1C17.5 46.9 18 48 19 48H45V41.5H29L38.8 32L29 22.5H45V16Z" fill="white"/>
+    <path d="M29 41.5H45V48H19C18 48 17.5 46.9 18.2 46.1L29 35.2V41.5Z" fill="#38bdf8"/>
+    <circle cx="43.5" cy="32" r="3.2" fill="#0071e3"/>
+  </g>
+</svg>

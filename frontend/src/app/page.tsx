@@ -127,7 +127,7 @@ const TOOL_COMPONENTS: Record<string, React.ComponentType> = {
   "image-to-equation": dynamic(() => import("@/components/tools/image-tool").then((m) => m.ImageToEquationTool), { loading }),
   "ml-arena": dynamic(() => import("@/components/tools/ml-arena-tool").then((m) => m.MLArenaTool), { loading }),
   "neural-network": dynamic(() => import("@/components/network/NetworkStudio").then((m) => m.NetworkStudio), { loading }),
-  "eda-studio": dynamic(() => import("@/components/tools/eda-tool").then((m) => m.EDATool), { loading }),
+  "eda-studio": dynamic(() => import("@/components/eda/EdaStudio").then((m) => m.EdaStudio), { loading }),
 };
 
 /* ------------------------------------------------------------------ */
@@ -514,7 +514,7 @@ function TopBar({
       <div
         className={cn(
           "apple-glass-bar pointer-events-auto relative grid h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] px-2 md:grid-cols-[minmax(0,1fr)_minmax(200px,340px)_minmax(0,1fr)] md:gap-5",
-          ["home", "graph-2d", "graph-3d", "calculator", "neural-network"].includes(view) ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
+          ["home", "graph-2d", "graph-3d", "calculator", "neural-network", "eda-studio"].includes(view) ? "home-grid" : "mx-auto w-[calc(100%-2rem)] max-w-7xl sm:w-[calc(100%-4rem)]"
         )}
       >
         <div className="flex min-w-0 items-center gap-1.5">
@@ -1069,13 +1069,13 @@ function HomeView() {
                     <BarChart3 className="h-5 w-5" />
                   </span>
                   <span className="glass-pill rounded-full px-3 py-1 text-[11px] font-medium text-zinc-600">
-                    CSV · Statistics · 3D Plotly · PDF
+                    Statistics · Models · Forecasts
                   </span>
                 </div>
                 <div>
                   <h3 className="brand-wordmark text-base font-bold text-zinc-900">EDA Studio</h3>
                   <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                    Upload CSV files for automatic schema profiling, outlier and correlation detection, 2D and 3D Plotly visualizations, data cleaning with undo/redo, and PDF reports.
+                    Open a CSV or JSON file to profile every column, test hypotheses, find clusters, compare and explain models, forecast a series, and prepare the data step by step, with 48 chart types.
                   </p>
                 </div>
               </div>
@@ -1119,7 +1119,7 @@ function HomeView() {
                 <span className="flex items-center gap-1">
                   Open EDA Studio <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </span>
-                <span className="text-[11px] font-normal text-zinc-400">Clean Data · Export CSV &amp; PDF</span>
+                <span className="text-[11px] font-normal text-zinc-400">Export CSV, PDF &amp; notebook</span>
               </div>
             </div>
           </motion.div>

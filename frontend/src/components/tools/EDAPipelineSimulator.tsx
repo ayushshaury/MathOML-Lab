@@ -72,7 +72,7 @@ export function EDAPipelineSimulator({
   return (
     <div className="space-y-6">
       {/* Apple Transport Controls Header */}
-      <div className="rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-2xs space-y-5">
+      <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base font-semibold text-zinc-900 flex items-center gap-2">
@@ -146,12 +146,12 @@ export function EDAPipelineSimulator({
               className={cn(
                 "p-3 rounded-xl border text-left transition-all",
                 animStage === s.stage
-                  ? "border-zinc-900 bg-zinc-900 text-primary-foreground shadow-2xs"
-                  : "border-zinc-200/80 bg-zinc-50/60 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                  ? "border-brand/25 bg-brand/10 text-brand"
+                  : "border-black/[0.07] text-zinc-600 hover:text-zinc-900 dark:border-white/10"
               )}
             >
               <span className="block text-xs font-semibold">{s.title}</span>
-              <span className={cn("block text-[11px] mt-0.5 truncate", animStage === s.stage ? "text-zinc-300" : "text-zinc-400")}>
+              <span className={cn("block text-[11px] mt-0.5 truncate", animStage === s.stage ? "text-brand/75" : "text-zinc-500")}>
                 {s.subtitle}
               </span>
             </button>
@@ -160,8 +160,8 @@ export function EDAPipelineSimulator({
       </div>
 
       {/* Animated SVG Canvas */}
-      <div className="rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-2xs space-y-4">
-        <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between ">
           <span className="text-xs font-semibold text-zinc-900 flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-primary-foreground font-mono text-[11px]">
               {animStage + 1}
@@ -178,7 +178,7 @@ export function EDAPipelineSimulator({
           </span>
         </div>
 
-        <div className="h-72 w-full flex items-center justify-center relative overflow-hidden bg-zinc-50/50 rounded-xl border border-zinc-200/70 p-4">
+        <div className="h-72 w-full flex items-center justify-center relative overflow-hidden rounded-xl bg-black/[0.025] p-4 dark:bg-white/[0.03]">
           <svg viewBox="0 0 700 240" className="w-full h-full max-w-3xl overflow-visible">
             <line x1="50" y1="140" x2="650" y2="140" stroke="var(--color-zinc-200)" strokeWidth="2" />
             {(() => {
@@ -327,7 +327,7 @@ export function EDAPipelineSimulator({
           </svg>
         </div>
 
-        <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/70 space-y-1">
+        <div className="space-y-1">
           <span className="text-xs font-semibold text-zinc-900">
             {animStage === 0 && "1. Scan & Detect"}
             {animStage === 1 && "2. Interquartile Fence Construction"}
